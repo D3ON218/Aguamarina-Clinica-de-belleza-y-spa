@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Agua Marina Spa",
+    "slug": "AguaMarinaSpaWeb",
+    "version": "1.0.0",
+    "scheme": "aguamarinaspa",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "light",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": ["expo-router"]
+  }
+}

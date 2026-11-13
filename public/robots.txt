@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /agenda
+Disallow: /gestion-catalogo
+Disallow: /venta
+Disallow: /inventario
+Disallow: /reportes
+Disallow: /mis-citas
