@@ -2,6 +2,8 @@ import { usePathname } from 'expo-router';
 import { useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { AvisoCorreo } from '@/components/AvisoCorreo';
+import { AvisoResena } from '@/components/AvisoResena';
 import { Pie } from '@/components/Pie';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Container } from '@/components/ui/Layout';
@@ -38,13 +40,15 @@ export function PageShell({ children, oscuro, completo, pie }: { children: React
   return (
     <View style={[styles.raiz, oscuro && { backgroundColor: colors.fondoOscuro }]}>
       <SiteHeader />
-      {!enLinea ? <Text accessibilityRole="alert" style={styles.offline}>Sin conexión. Las acciones que necesitan el servidor no funcionarán hasta que vuelva internet.</Text> : null}
+      <AvisoCorreo />
+      {!enLinea ? <Text accessibilityRole="alert" style={styles.offline}>Sin conexión. Algunas acciones no funcionarán hasta que vuelva internet.</Text> : null}
       <ScrollView ref={ref} onScroll={onScroll} scrollEventThrottle={64} contentContainerStyle={styles.scroll}>
         <View key={ruta} {...dataset({ page: '1' })} style={{ flexGrow: 1 }}>
           {completo ? children : <Container style={{ paddingVertical: 24 }}>{children}</Container>}
         </View>
         {pie ? <Pie /> : null}
       </ScrollView>
+      <AvisoResena />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('arriba')}

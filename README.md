@@ -5,6 +5,8 @@ Es el equivalente web de la app móvil (`../Projects/PrograMovil/AguaMarinaSpa`)
 **Expo SDK 58 + Expo Router + React Native Web** para compartir identidad visual, estructura de pantallas
 y lógica con la app.
 
+> 🚀 **Para dejar todo listo (GitHub, producción, app móvil, pruebas de datos):** [docs/GUIA-FINAL.md](docs/GUIA-FINAL.md).
+
 > 🧭 **Retomando el proyecto:** empieza por [docs/MANUAL-DESARROLLADOR.md §12](docs/MANUAL-DESARROLLADOR.md) (qué está hecho, qué falta, trampas conocidas; también en PDF).
 >
 > 📘 ¿Vas a tocar el código? Lee **[docs/MANUAL-DESARROLLADOR.md](docs/MANUAL-DESARROLLADOR.md)**.
@@ -17,7 +19,6 @@ npm run web          # genera public/index.html y levanta el sitio → http://lo
 npm run build        # dist/ listo para publicar (con CSP)
 npm run serve        # sirve dist/ localmente (con fallback SPA)
 npm run lint && npm run typecheck
-npm run test:api     # prueba de humo de las reglas de negocio
 ```
 
 ### Cuentas de demostración (no hay backend todavía)
@@ -63,7 +64,7 @@ components/     SiteHeader, PageShell, Carrusel, Graficas, FormularioContacto…
 server/         API Node.js + esquema MySQL (ver docs)
 constants/      theme.ts → colores, radios, tipografía (mismos valores que la app)
 hooks/          useLayout (responsivo), useSession, useAsync
-lib/            types, store (BD mock), api (reglas de negocio), seed, validation, dates, format
+lib/            types, store (sesión y configuración), api (cliente HTTP), validation, dates, format
 scripts/        smoke-test.ts (pruebas de reglas de negocio)
 docs/           MANUAL-DESARROLLADOR.md
 ```
@@ -73,4 +74,4 @@ docs/           MANUAL-DESARROLLADOR.md
 - ✅ Front-end web completo con **API simulada en el navegador** (misma lógica que el diseño asigna al servidor).
 - ✅ Backend completo en `server/`: auth, catálogo, citas, expediente cifrado, contacto, ventas, inventario, dashboard y configuración.
 - ✅ Las pantallas **esperan al servidor**: esqueleto + badge solo indican que la información viene en camino (§11.7-b del manual).
-- ℹ️ Sin `EXPO_PUBLIC_API_URL` el sitio corre en **modo demostración** (datos en el navegador, **no seguro**).
+- ℹ️ Define `EXPO_PUBLIC_API_URL` (ver `.env.example`) para apuntar a la API; el sitio no guarda datos en el navegador.

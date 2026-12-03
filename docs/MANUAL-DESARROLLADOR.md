@@ -13,18 +13,17 @@ algoritmos ALG-xx). En el código verás esos identificadores en los comentarios
 
 ```
 ┌────────────┐   llama funciones   ┌───────────────┐   lee/escribe   ┌────────────────┐
-│ Pantallas  │ ──────────────────▶ │  lib/api.ts   │ ──────────────▶ │  lib/store.ts  │
-│ (app/*)    │ ◀────────────────── │ reglas de neg.│                 │ BD mock +      │
-└────────────┘   Promesas / Error  └───────────────┘                 │ localStorage   │
-                                                                     └────────────────┘
+│ Pantallas  │ ──────────────────▶ │  lib/api.ts   │ ──────────────▶ │ API (Express)  │
+│ (app/*)    │ ◀────────────────── │ cliente HTTP  │                 │ server/ + BD   │
+└────────────┘   Promesas / Error  └───────────────┘                 └────────────────┘
 ```
 
 * **Pantallas** (`app/`): solo presentación y validación "de comodidad".
 * **`lib/api.ts`**: la "API". Aquí viven TODAS las reglas de negocio (RNB-xx) y el control de acceso por rol.
-* **`lib/store.ts`**: base de datos mock persistida en `localStorage`.
+* **`lib/store.ts`**: sesión, configuración vigente y contador de revisión (no guarda datos de negocio).
 
 El backend Node.js/MySQL del diseño **ya existe** en `server/`: con `EXPO_PUBLIC_API_URL` cada función de `lib/api.ts` delega a
-`fetch` (`lib/http.ts`) y las pantallas no cambian. Sin esa variable corre el modo demostración. Ver §8 y §11.7.
+`fetch` (`lib/http.ts`) y las pantallas no cambian. Ver §8 y §11.7.
 
 ## 2. Decisiones técnicas y su justificación
 
@@ -36,7 +35,7 @@ El backend Node.js/MySQL del diseño **ya existe** en `server/`: con `EXPO_PUBLI
 | **Carpeta `app/` en la raíz** (no `src/app`) | La app móvil actual usa `app/`; se conserva para que ambos proyectos sean idénticos y se pueda copiar/pegar. (El `AGENTS.md` menciona `src/app`; el proyecto real no lo usa.) |
 | **Navegación superior (`SiteHeader`) en lugar de `Tabs`** | Las pestañas inferiores son un patrón móvil. En escritorio se espera una barra superior; en pantallas angostas se vuelve una fila desplazable. Los menús por rol salen de los mapas de navegación del diseño (sección 6.1). |
 | **Grupos de rutas `(cliente)` y `(admin)`** | Su `_layout.tsx` aplica `RutaProtegida` una sola vez para todas las pantallas del rol (ALG-02 del lado cliente). No alteran la URL (`/agendar`, `/agenda`…). |
-| **Store propio con `useSyncExternalStore`** | Cero dependencias nuevas; API oficial de React; seguro con renderizado en servidor. Evita Redux/Zustand para un mock que desaparecerá al conectar el backend. |
+| **Store propio con `useSyncExternalStore`** | Cero dependencias nuevas; API oficial de React; seguro con renderizado en servidor. Evita Redux/Zustand. |
 | **`lib/api.ts` asíncrono con latencia simulada** | Las pantallas ya manejan *cargando/errores* como lo harán con red real. |
 | **Operaciones sobre copia (`structuredClone`) y `setEstado` al final** | Simula una transacción SQL: si una validación falla a mitad, no se guarda nada (ALG-06 y ALG-10: "sin ventas parciales"). |
 | **Códigos de estado HTTP en `ApiError.status`** | El diseño especifica 400/401/403/409; así el reemplazo por `fetch` es directo (`if (!res.ok) throw new ApiError(res.status, …)`). |
@@ -75,10 +74,9 @@ El backend Node.js/MySQL del diseño **ya existe** en `server/`: con `EXPO_PUBLI
 
 ### `lib/`
 * `types.ts` — modelo de datos (equivale al diccionario de datos, sección 10.3 del diseño).
-* `store.ts` — BD mock + persistencia + hook `useDb()`.
+* `store.ts` — sesión + hook `useDb()`.
 * `api.ts` — **reglas de negocio** (ver tabla §4).
-* `seed.ts` — datos iniciales y cuentas demo (**borrar al conectar backend**).
-* `validation.ts`, `dates.ts`, `format.ts`, `hash.ts`, `imagenes.ts` — utilidades.
+* `validation.ts`, `dates.ts`, `format.ts`, `imagenes.ts` — utilidades.
 
 ### `hooks/`
 `useLayout` (responsivo con `useWindowDimensions`), `useSession`, `useAsync` (cargando/error/datos + descarta respuestas obsoletas).
@@ -97,7 +95,7 @@ El backend Node.js/MySQL del diseño **ya existe** en `server/`: con `EXPO_PUBLI
 | RNB-08 Margen de cancelación | `puedeCancelar` (UI) + `cancelarCita` (API) |
 | RNF-01/05 | Una pantalla con 4 pasos; horarios se calculan localmente |
 
-Estas reglas se comprueban con `npm run test:api` (`scripts/smoke-test.ts`).
+Estas reglas se comprueban con `cd server && npm test`.
 
 ## 5. Responsividad
 
@@ -109,7 +107,7 @@ Tres anchos de referencia en `theme.breakpoints` (móvil < 640, escritorio ≥ 9
 
 1. Crea el archivo en `app/(cliente)/` o `app/(admin)/` (hereda marco y protección) o en `app/` si es pública (envuélvela en `<PageShell>`).
 2. Agrega el enlace en `MENUS` de `components/SiteHeader.tsx`.
-3. Si necesita datos nuevos: tipo en `lib/types.ts`, función en `lib/api.ts` (con `exigirSesion` y su validación) y, si procede, datos en `seed.ts`.
+3. Si necesita datos nuevos: tipo en `lib/types.ts`, función en `lib/api.ts` (llamada HTTP) y la ruta con su validación en `server/src/routes/`.
 4. Carga con `useAsync(() => api.algo(), [dependencias, db.coleccion])`.
 5. Usa los componentes de `components/ui` y colores de `theme.ts`. **No pongas colores literales.**
 6. Corre `npm run lint && npm run typecheck`.
@@ -118,7 +116,7 @@ Tres anchos de referencia en `theme.breakpoints` (móvil < 640, escritorio ≥ 9
 
 ## 7. Parámetros configurables
 
-`Configuracion` (en `seed.ts`, editable desde `/agenda`): `horaApertura`=10, `horaCierre`=19, `pasoMin`=30, `margenCancelacionHoras`=24, `diasVentana`=60. Son **propuestas**: el documento de diseño las deja "por confirmar con la titular". El stock mínimo se define por producto.
+`Configuracion` (en `lib/estado.ts` y en la API, editable desde `/agenda`): `horaApertura`=10, `horaCierre`=19, `pasoMin`=30, `margenCancelacionHoras`=24, `diasVentana`=60. Son **propuestas**: el documento de diseño las deja "por confirmar con la titular". El stock mínimo se define por producto.
 
 ## 8. Conectar el backend real (guía de migración)
 
@@ -134,8 +132,7 @@ Tres anchos de referencia en `theme.breakpoints` (móvil < 640, escritorio ≥ 9
    }
    ```
 3. Cambia `useSession`/`usuarioActual` para leer la sesión del token (no del store). `RutaProtegida` no cambia.
-4. Elimina `seed.ts`, `hash.ts`, las cuentas demo y el botón "Rellenar cuenta demo" de `login.tsx`.
-5. Seguridad que **debe** hacer el servidor y que el mock solo simula: bcrypt para contraseñas, cifrado AES-256 del historial médico (RNF-03), HTTPS, JWT de 24 h (AD-003), RBAC en cada endpoint.
+5. Seguridad que hace el servidor: bcrypt para contraseñas, cifrado AES-256 del historial médico (RNF-03), HTTPS, JWT de 24 h (AD-003), RBAC en cada endpoint.
 
 ## 9. Pendiente / limitaciones (honestidad sobre el alcance)
 
@@ -146,7 +143,7 @@ Tres anchos de referencia en `theme.breakpoints` (móvil < 640, escritorio ≥ 9
 * **Pagos en línea, facturación SAT**: fuera de alcance según la ERS.
 * **Duraciones y precios**: los precios son los de los carteles; las **duraciones** son propuestas (los carteles no las indican, salvo "Promoción Papá" = 2 h 30 min). Confirmar con la titular.
 * **Hosting**: debe redirigir toda ruta a `index.html` (SPA).
-* **Pruebas**: `test:api` (lógica del mock) y `server/` `npm test` (API real). No hay pruebas de interfaz automáticas.
+* **Pruebas**: `server/` `npm test` (API real) y `npm run test:mysql` (repositorio SQL). No hay pruebas de interfaz automáticas.
 * **Accesibilidad**: se usan `accessibilityRole`/etiquetas y contraste AA en lo principal, pero falta una auditoría completa (foco por teclado en chips y menú).
 
 ## 10. Comandos útiles
@@ -157,7 +154,6 @@ Tres anchos de referencia en `theme.breakpoints` (móvil < 640, escritorio ≥ 9
 | `npm run build` | Genera `dist/` |
 | `npm run serve` | Sirve `dist/` (ajusta a `npx serve -s dist` si necesitas fallback SPA) |
 | `npm run lint` / `npm run typecheck` | Calidad |
-| `npm run test:api` | Reglas de negocio |
 | `npx expo install <paquete>` | **Siempre** para instalar dependencias (resuelve versiones compatibles con el SDK) |
 
 > Nota: `scripts/` se excluye de `tsc` (es código de pruebas para Node, con `tsx`); el resto del proyecto sí se tipa en modo estricto.
@@ -208,7 +204,7 @@ Todo se desactiva con `prefers-reduced-motion`. Criterio: solo se mueve algo por
 `generarDashboard(desde, hasta, comparar)` en `lib/api.ts` devuelve KPIs de dos periodos, serie (día/semana/mes según
 duración), 12 meses, mezcla por categoría, rankings, citas por día y motivos. `components/Graficas.tsx` dibuja con
 `<svg>` nativo (sin librerías). Para cancelaciones, **bajar es bueno** (`masEsMejor={false}`). Los datos que se ven
-son un **historial ficticio de 24 meses** generado en `lib/seed.ts` (determinista); se elimina al usar la base real.
+vienen de la API.
 > Las gráficas y la ola usan `<svg>`/`data-*` de navegador: el sitio es **solo web**.
 
 ### 11.7 Servidor (`server/`)
@@ -223,7 +219,7 @@ npm run dev                                         # http://localhost:4000 (adm
 precio y el total los calcula el servidor), **inventario** (movimientos, alertas), **dashboard de reportes** y
 **configuración**. La lógica de ventas/inventario vive en `server/src/ventas.js` (compartida por ambos repositorios) y la del
 dashboard en `server/src/dashboard.js`, que es espejo de `generarDashboard` en `lib/api.ts`: **si cambias una, cambia la otra**.
-El interruptor es `modoRemoto` (`lib/config.ts`): con `EXPO_PUBLIC_API_URL` todo va a la API; sin ella, al mock.
+El front siempre usa la API (`EXPO_PUBLIC_API_URL`).
 
 Probar contra el servidor:
 ```bash
@@ -231,7 +227,7 @@ cd server && CORS_ORIGINS=http://localhost:4173 npm run dev      # API en :4000
 cd .. && EXPO_PUBLIC_API_URL=http://localhost:4000 npm run build && npx serve -s dist -l 4173
 ```
 Con el repositorio en memoria el servidor arranca con 2 servicios y 2 productos de ejemplo y **sin historial**, así que el
-dashboard sale en ceros hasta que haya citas y ventas reales (el historial de 24 meses solo existe en el modo demostración).
+dashboard sale en ceros hasta que haya citas y ventas reales.
 
 ### 11.7-b Las pantallas esperan al servidor
 Regla: **nunca se muestra información vieja ni un "Sin resultados" falso mientras la red va lenta.**
@@ -243,8 +239,7 @@ Regla: **nunca se muestra información vieja ni un "Sin resultados" falso mientr
 * Las acciones (guardar, vender, cancelar…) **no son optimistas**: el botón muestra su estado de carga y la pantalla solo cambia
   cuando el servidor confirma; después `mutar()` sube `db.revision` y las listas se vuelven a pedir.
 * Sesión caducada (401) en cualquier llamada: se limpia la sesión local y `RutaProtegida` lleva al login.
-* Para **probar una red lenta**: servidor con `API_LATENCIA_MS=7000 npm run dev` (solo desarrollo), o en modo demo
-  `EXPO_PUBLIC_LATENCIA_MS=4000`.
+* Para **probar una red lenta**: servidor con `API_LATENCIA_MS=7000 npm run dev` (solo desarrollo).
 
 ### 11.8 Rendimiento
 Bundle principal ≈ 1.1 MB minificado (≈ 300 kB con gzip/brotli: **activa la compresión en el hosting**). Imágenes 110–210 kB.
@@ -271,7 +266,7 @@ Para agregar un código nuevo: añádelo a `CodigoError` y a `TEXTOS`.
 ---
 
 ## 12. Estado del proyecto, pendientes y relevo
-*Última actualización: 12 nov 2026. Si retomas el trabajo, empieza aquí.*
+*Última actualización: 2 dic 2026. Cambios recientes: ver 12.8. Si retomas el trabajo, empieza aquí.*
 
 ### 12.1 Qué es y dónde está
 Versión web de la app móvil de **Agua Marina · Clínica de belleza y spa** (Zamora, Mich.), hecha por BridgeCode Solutions.
@@ -298,7 +293,7 @@ Versión web de la app móvil de **Agua Marina · Clínica de belleza y spa** (Z
 | INT-10 Reportes (**dashboard**) | `/reportes` | Admin |
 | Errores | `/error?codigo=…`, 404, 403, 500 (ErrorBoundary) | Todos |
 
-Reglas de negocio RNB-01…08 implementadas en mock **y** en servidor.
+Reglas de negocio RNB-01…08 implementadas en el servidor.
 
 ### Diseño y experiencia
 * Home con carrusel en arco (servicios y promociones), carta de tratamientos, promoción Papá, pasos, testimonios, CTA repetido, contacto con validación, redes, pie.
@@ -310,7 +305,7 @@ Reglas de negocio RNB-01…08 implementadas en mock **y** en servidor.
 Auth (bcrypt coste 12, JWT en cookie HttpOnly/Secure/SameSite=Strict), RBAC, rate limit, CORS por lista blanca, helmet/CSP, CSRF por cabecera, validación de entradas, cifrado AES-256-GCM del historial médico, transacciones para reservas y ventas, catálogo, citas, agenda, expediente, contacto, ventas, inventario, dashboard, configuración. Esquema MySQL en `server/src/db/schema.sql`.
 
 ### Calidad (todo verde al cierre)
-`npx tsc --noEmit` · `npx expo lint` · `npx expo-doctor` (20/20) · `npm run test:api` (mock) · `cd server && npm test` (14 pruebas) · `npm audit` servidor 0 vulnerabilidades.
+`npx tsc --noEmit` · `npx expo lint` · `cd server && npm test` · `npm audit` servidor 0 vulnerabilidades.
 
 ### 12.3 Qué FALTA (ordenado por importancia)
 
@@ -319,23 +314,33 @@ Auth (bcrypt coste 12, JWT en cookie HttpOnly/Secure/SameSite=Strict), RBAC, rat
 2. **Hosting y HTTPS**: elegir dónde va el front (Netlify/Cloudflare Pages/Nginx) y el API (VPS/Render/Railway); configurar `CORS_ORIGINS`, `TRUST_PROXY`, `JWT_SECRET`, `DATA_KEY`, `ADMIN_EMAIL/PASSWORD` (ver `server/.env.example`). Sin HTTPS las cookies `Secure` no funcionan.
 3. **Reemplazar contenido de ejemplo**: testimonios (`lib/home-data.ts`, son ficticios), confirmar WhatsApp/lada (+52 asumida), duraciones de servicios y horario 10–19 h (propuestas), imágenes definitivas.
 4. **Aviso de privacidad y términos** (LFPDPPP): redactar texto legal definitivo y procedimiento ARCO; el checkbox del registro hoy solo enlaza a nada.
-5. **Quitar el modo demostración en producción**: no definir/usar `seed.ts`, cuentas demo ni el botón "Rellenar cuenta demo" (`app/login.tsx`).
 
 **Importantes**
-6. Recuperación de contraseña y verificación de correo (no hay RF aún; el enlace "¿Olvidaste tu contraseña?" es solo visual). 2FA para la administradora.
+6. 2FA para la administradora. (Recuperación de contraseña y verificación de correo ya están hechas, ver 12.8; falta probar el envío SMTP real.)
 7. Notificaciones: alerta de stock y recordatorio de cita son solo visuales en web (push requiere service worker + backend; correo/WhatsApp es una alternativa).
-8. Bandeja de mensajes de contacto para la administradora (se guardan en la tabla `contacto`, pero no hay pantalla).
+8. ~~Bandeja de contacto~~: resuelto con la campanita (12.8); no hay bandeja con historial completo.
 9. Traducir al inglés las pantallas internas (hoy solo home/cabecera/pie/contacto/errores sí; errores solo ES).
 10. Escaneo de códigos con cámara (RNF-02) es de la app móvil; en web se teclea o se usa lector USB.
 11. Pruebas de interfaz automáticas (Playwright) y accesibilidad completa (auditoría de foco por teclado, lectores de pantalla).
 12. Rendimiento: bundle ≈ 1.1 MB (≈300 kB comprimido), imágenes JPG 110–210 kB → convertir a WebP/AVIF, precargar fuente de títulos. Activar gzip/brotli en el hosting.
 13. Monitoreo (Sentry), copias de seguridad cifradas de MySQL, pruebas de penetración.
-14. Reportes: exportar a CSV/PDF; el dashboard del servidor y el del mock están **duplicados** (`server/src/dashboard.js` ↔ `lib/api.ts`): unificar si crece.
 
 **Decisiones por confirmar con la clienta (Dulce Sofía Pedroza)**
 * Paleta definitiva (hoy: púrpura de la app + verde azulado del diseño + loto/agua/marino de su logo).
 * Margen mínimo de cancelación (24 h), horario de atención, paso entre horas (30 min), si hay una sola cabina (el sistema asume **una cita a la vez**).
 * Si el personal de apoyo (pasantes) tendrá rol propio (la ERS dice que no).
+
+### 12.8 Cambios de diciembre 2026
+* **Google**: `POST /auth/google` (`server/src/google.js`, `components/BotonGoogle.tsx`, `AccesoGoogle.tsx`). Cuenta nueva en dos pasos; `googleVinculado` en el usuario público. CSP de producción ya permite GIS.
+* **Verificación de correo**: `/auth/verificar`, `/auth/reenviar`; página `app/verificar.tsx`; `AvisoCorreo` en `PageShell`.
+* **Recuperación de contraseña**: `POST /auth/olvide` y `/auth/restablecer`; páginas `app/recuperar.tsx`, `app/restablecer.tsx`; token sha256, 1 h, un uso.
+* **Correo**: `server/src/correo.js` (nodemailer/Brevo). Sin `SMTP_HOST` en desarrollo imprime el enlace en consola.
+* **Campanita**: tabla `Notificacion`, `routes/notificaciones.js`, `server/src/avisos.js`, `components/Campanita.tsx`; alcance por rol de la sesión.
+* **Apartados (click & collect)**: tabla `Apartado`, `server/src/apartados.js` (reglas puras: disponible = stock − lo apartado vigente; máx. 3 pendientes; 3 días de plazo), `routes/apartados.js` (`POST /apartados`, `GET /apartados/mios`, `GET /apartados` admin, `POST /apartados/:id/cancelar`, `POST /apartados/:id/entregar`), web `components/ApartarProducto.tsx`, `app/(cliente)/mis-apartados.tsx`, `app/(admin)/apartados.tsx`; móvil `app/(admin)/apartados.tsx`. Apartar reserva sin descontar; **entregar** = venta + descuento + cierre en una sola transacción (si falta stock real, todo se revierte). Lo vencido se libera solo (se evalúa al consultar). Al entregar se cobra el **precio del apartado** (el prometido a la clienta), aunque el catálogo haya cambiado después. Lo que no se recoge en 3 días vence: se toma como compra cancelada y las piezas quedan libres.
+* **Reseñas, eliminar catálogo, eliminar cuenta, fines de semana cerrados**, hero de login/registro (`AuthLayout.tsx`, `Loto.tsx`).
+* **Migraciones** nuevas en `AguaMarinaDB/migraciones/` (`2026-12_*`).
+* **Pruebas**: `cd server && npm test` (40 pruebas API) y `npm run test:mysql` (21, MariaDB temporal; la base debe terminar en `_test`).
+* **Sin verificar**: MySQL 8, SMTP real, Google real en dominio público, la app móvil con estas funciones (la móvil solo es de administradora y no tiene reseñas, campanita ni eliminar catálogo).
 
 ### 12.4 Consideraciones y trampas (aprendidas por las malas)
 * **`public/index.html` se GENERA** (`npm run gen:html`; `web` y `build` lo hacen solos). En salida `single` Expo **no usa** `app/+html.tsx`. Para cambiar fuentes, meta, CSP o CSS global edita `scripts/gen-html.ts`, `constants/globalCss.ts` o `constants/theme.ts`, **nunca** el HTML.
@@ -349,15 +354,15 @@ Auth (bcrypt coste 12, JWT en cookie HttpOnly/Secure/SameSite=Strict), RBAC, rat
 * **Modo servidor vs demo**: `EXPO_PUBLIC_API_URL` vacío = demo (datos en `localStorage`, **no seguro**); con valor = API real. Todo `EXPO_PUBLIC_*` es visible en el navegador: **nunca secretos**. Los endpoints también son visibles; los protege auth + CORS + rate limit.
 * **`db.revision`** (store) es la dependencia que hace que las pantallas vuelvan a pedir datos tras una mutación; en modo servidor se sube con `mutar()` en `lib/api.ts`.
 * **Pruebas del servidor**: el rate limit de login (10/15 min por IP) puede romper pruebas que inician sesión varias veces; las sesiones de prueba se crean en `before()`.
-* **Historial demo de 24 meses** (`lib/seed.ts`) es ficticio y determinista; el servidor en memoria arranca **sin historial** (dashboard en ceros hasta tener datos).
+* El servidor en memoria arranca **sin historial** (dashboard en ceros hasta tener datos).
 * **Dependencias**: `npm audit` del front marca 3 moderadas en `minimatch` dentro de `@expo/fingerprint` (herramienta de compilación, no llega al navegador); arreglarlas forzaría bajar Expo a SDK 52. Instalar paquetes siempre con `npx expo install`.
 * **Git**: el repo `AguaMarinaSpaWeb` tiene `git init` pero **no hay commits**; `.gitignore` ya excluye `.env*`, `node_modules`, `dist`, `.expo`.
 
 ### 12.5 Comandos
 ```bash
-# Front (modo demostración)
+# Front
 npm install && npm run web                  # http://localhost:8081
-npm run lint && npm run typecheck && npm run test:api
+npm run lint && npm run typecheck
 npm run build                               # dist/ con CSP; luego: npm run serve
 
 # Servidor
@@ -370,9 +375,7 @@ EXPO_PUBLIC_API_URL=http://localhost:4000 npm run build && npx serve -s dist -l 
 
 # Probar red lenta
 API_LATENCIA_MS=7000 npm run dev            # en server/
-EXPO_PUBLIC_LATENCIA_MS=4000 npm run web    # en modo demo
 ```
-Cuentas demo (solo modo demostración): cliente `cliente@ejemplo.com` / `Cliente123`; admin `admin@aguamarina.mx` / `Admin1234`.
 
 ### 12.6 Mapa rápido del código
 ```
@@ -380,7 +383,7 @@ app/          rutas (cliente)/ y (admin)/ protegidas por rol; index (home), logi
 components/   SiteHeader, PageShell, Carrusel, Graficas, PaginaError, FormularioContacto, ui/ (Button, Field, Reveal, Skeleton…)
 constants/    theme.ts (paletas/tokens), globalCss.ts (animaciones)
 hooks/        useAsync (espera al servidor), useLayout, useSession
-lib/          api.ts (mock + delegación a http), http.ts, config.ts, store.ts, seed.ts, i18n.ts, prefs.ts, hash.ts, validation.ts
+lib/          api.ts (cliente HTTP), http.ts, config.ts, store.ts, estado.ts, i18n.ts, prefs.ts, validation.ts
 scripts/      gen-html.ts, smoke-test.ts
 server/       src/{index,config,security,auth,crypto,validate,ventas,dashboard}.js, routes/, db/{memoria,mysql,schema.sql}, test/
 public/       favicon.svg, theme-init.js, _headers, _redirects, robots.txt (index.html es generado)
@@ -393,4 +396,4 @@ Abre el proyecto y dile, por ejemplo:
 * *"Agrega una pantalla de administración para los mensajes de contacto."* (#8)
 * *"Convierte las imágenes a WebP y optimiza el bundle."* (#12)
 * *"Traduce las pantallas internas al inglés usando lib/i18n.ts."* (#9)
-Antes de dar por terminado cualquier cambio: `npm run lint && npm run typecheck && npm run test:api && (cd server && npm test)`.
+Antes de dar por terminado cualquier cambio: `npm run lint && npm run typecheck && (cd server && npm test)`.

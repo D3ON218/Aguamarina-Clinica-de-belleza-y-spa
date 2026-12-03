@@ -1,7 +1,9 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { ApartarProducto } from '@/components/ApartarProducto';
+import { GaleriaFotos } from '@/components/GaleriaFotos';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Badge, Cargando, Vacio, ErrorCarga } from '@/components/ui/Feedback';
@@ -9,10 +11,10 @@ import { Card, PageHeader } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
 import { useAsync } from '@/hooks/useAsync';
 import { useLayout } from '@/hooks/useLayout';
+import { useSession } from '@/hooks/useSession';
 import { obtenerCatalogo } from '@/lib/api';
 import { dinero, duracion } from '@/lib/format';
-import { imagenes } from '@/lib/imagenes';
-import type { ImagenKey } from '@/lib/types';
+import type { Producto, Servicio } from '@/lib/types';
 import { useDb } from '@/lib/store';
 
 /**
@@ -22,11 +24,17 @@ import { useDb } from '@/lib/store';
  * Se vuelve a pedir a la API cada vez que cambia el store (p. ej. tras una venta
  * que agota un producto) → "La lista se pide al servidor cada vez que se abre".
  */
+/** Fotos de un servicio (hasta 6) o producto (1). `imagen` suelta es la foto única de un producto. */
+const fotosDe = (el: Servicio | Producto): string[] => ('imagenes' in el && el.imagenes?.length ? el.imagenes : el.imagen ? [el.imagen] : []);
+
 export function CatalogoVista({ autenticado }: { autenticado: boolean }) {
   const db = useDb();
   const { esMovil, esEscritorio } = useLayout();
   const [pestana, setPestana] = useState<'servicios' | 'productos'>('servicios');
   const [categoria, setCategoria] = useState<string>('Todas');
+  const [apartando, setApartando] = useState<Producto>();
+  const { usuario } = useSession();
+  const esClienta = usuario?.rol === 'cliente';
 
   const { datos, cargando, error, recargar } = useAsync(() => obtenerCatalogo(), [db.revision]);
 
@@ -63,13 +71,7 @@ export function CatalogoVista({ autenticado }: { autenticado: boolean }) {
           const agotado = esProducto && (el as { agotado: boolean }).agotado;
           return (
             <Card key={el.id} style={[styles.item, { width: `${100 / columnas - 2}%` as never }]}>
-              <View style={styles.foto}>
-                {el.imagen ? (
-                  <Image source={imagenes[el.imagen as ImagenKey]} style={styles.img} resizeMode="cover" accessibilityLabel={el.nombre} />
-                ) : (
-                  <Text style={styles.sinFoto}>AGUA MARINA</Text>
-                )}
-              </View>
+              <GaleriaFotos fotos={fotosDe(el)} alt={el.nombre} />
               <View style={{ gap: 6, flex: 1 }}>
                 <Text style={styles.categoria}>{el.categoria.toUpperCase()}</Text>
                 <Text style={styles.nombre}>{el.nombre}</Text>
@@ -85,12 +87,19 @@ export function CatalogoVista({ autenticado }: { autenticado: boolean }) {
                   <Link href={autenticado ? { pathname: '/agendar', params: { servicio: el.id } } : '/login'} asChild>
                     <Button compacto titulo={autenticado ? 'Agendar' : 'Inicia sesión para agendar'} />
                   </Link>
+                ) : !agotado && esClienta ? (
+                  <Button compacto titulo="Apartar" onPress={() => setApartando(el as Producto)} />
+                ) : !agotado && !usuario ? (
+                  <Link href="/login" asChild>
+                    <Button compacto titulo="Inicia sesión para apartar" />
+                  </Link>
                 ) : null}
               </View>
             </Card>
           );
         })}
       </View>
+      {apartando ? <ApartarProducto producto={apartando} alCerrar={() => setApartando(undefined)} /> : null}
     </>
   );
 }
@@ -99,9 +108,6 @@ const styles = StyleSheet.create({
   filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   item: { padding: 0, overflow: 'hidden', gap: 12, minWidth: 240, flexGrow: 1 },
-  foto: { height: 180, backgroundColor: colors.primarioSuave, alignItems: 'center', justifyContent: 'center' },
-  img: { width: '100%', height: '100%' },
-  sinFoto: { color: colors.primario, fontWeight: 'bold', letterSpacing: 2, opacity: 0.5 },
   categoria: { color: colors.primario, fontSize: 11, fontWeight: 'bold', letterSpacing: 1, paddingHorizontal: 16 },
   nombre: { fontSize: 17, fontWeight: 'bold', color: colors.texto, paddingHorizontal: 16 },
   desc: { fontSize: 13, color: colors.textoSecundario, lineHeight: 19, paddingHorizontal: 16 },

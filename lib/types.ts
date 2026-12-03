@@ -28,6 +28,12 @@ export interface Usuario {
   passwordHash: string;
   rol: Rol;
   activo: boolean;
+  /** Foto de perfil (data URI reducida). Sin foto, la interfaz muestra la inicial del nombre. */
+  foto?: string;
+  /** El correo ya se confirmó (enlace por correo o cuenta de Google). Solo lo informa el servidor. */
+  correoVerificado?: boolean;
+  /** La cuenta tiene un Google vinculado (se usa para confirmar acciones sensibles sin contraseña). */
+  googleVinculado?: boolean;
   historialMedico?: HistorialMedico;
 }
 
@@ -37,7 +43,7 @@ export type UsuarioPublico = Omit<Usuario, 'passwordHash' | 'historialMedico'> &
 };
 
 /** Claves de imágenes disponibles (ver lib/imagenes.ts). */
-export type ImagenKey = 'limpieza' | 'lifting' | 'organika' | 'promociones' | 'papa' | 'logo';
+export type ImagenKey = 'limpieza' | 'lifting' | 'organika' | 'promociones' | 'papa' | 'logo' | 'sirena';
 
 export interface Servicio {
   id: string;
@@ -48,6 +54,9 @@ export interface Servicio {
   duracionMin: number;
   /** Baja lógica: un servicio con historial no se borra, se desactiva. */
   activo: boolean;
+  /** Hasta 6 fotos: clave de una imagen del sitio (ImagenKey) o foto subida como data URI. La administradora las edita cuando quiera. */
+  imagenes?: string[];
+  /** Foto única de un producto (la de un servicio va en `imagenes`). */
   imagen?: ImagenKey;
 }
 
@@ -60,8 +69,11 @@ export interface Producto {
   stock: number;
   stockMinimo: number;
   codigoBarras?: string;
+  /** Se inventaría pero no se vende (guantes, jabón…): sin precio y con stock mínimo 1. */
+  operativo?: boolean;
   activo: boolean;
-  imagen?: ImagenKey;
+  /** Una sola foto: clave de una imagen del sitio o foto subida (data URI). */
+  imagen?: string;
 }
 
 export type EstadoCita = 'Confirmada' | 'Finalizada' | 'NoShow' | 'Cancelada';
@@ -86,6 +98,25 @@ export interface Cita {
   creadaEn: string;
 }
 
+/** Promoción que publica la administradora (ej. "Promoción Papá"). Baja lógica con `activa`. */
+export interface Promocion {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  precio: number;
+  precioAntes?: number;
+  idServicio?: string;
+  /** Servicios relacionados (ids), hasta 6; `idServicio` es el primero. */
+  idServicios?: string[];
+  /** Productos relacionados (ids), hasta 6. */
+  idProductos?: string[];
+  /** Último día de vigencia, AAAA-MM-DD (opcional). */
+  vigenciaHasta?: string;
+  activa: boolean;
+  /** Hasta 4 imágenes: clave de una imagen del sitio (ImagenKey) o foto subida como data URI. */
+  imagenes?: string[];
+}
+
 export type MetodoPago = 'Efectivo' | 'Terminal bancaria' | 'Transferencia';
 
 export interface LineaVenta {
@@ -106,6 +137,9 @@ export interface Venta {
   total: number;
 }
 
+/** Venta con los datos del cliente para poder reenviarle su ticket. */
+export type VentaConCliente = Venta & { cliente: { nombre: string; correo?: string; telefono?: string } };
+
 export interface MovimientoInventario {
   id: string;
   idProducto: string;
@@ -122,6 +156,8 @@ export interface Configuracion {
   pasoMin: number; // granularidad de horarios
   margenCancelacionHoras: number; // RNB-08
   diasVentana: number; // cuántos días a futuro se puede agendar
+  /** Stock mínimo general de los productos a la venta (los operativos usan 1). */
+  stockMinimoVenta?: number;
 }
 
 export interface Sesion {
@@ -138,7 +174,7 @@ export interface Contacto {
   fecha: string;
 }
 
-/** Estado completo de la "base de datos" mock. */
+/** Estado guardado en el navegador: sesión, configuración y contador de revisión (los datos los trae la API). */
 export interface DbState {
   version: number;
   usuarios: Usuario[];
@@ -153,8 +189,27 @@ export interface DbState {
   /** No se persiste: indica que ya se leyó localStorage en el navegador. */
   hidratado: boolean;
   /**
-   * Contador que sube con CADA cambio de datos (mock) o de invalidación (servidor).
+   * Contador que sube con CADA invalidación de datos del servidor.
    * Las pantallas lo usan como dependencia para volver a pedir sus datos.
    */
   revision: number;
+}
+
+/** Click & collect: la clienta aparta productos en la web y los recoge y paga en la clínica. */
+export type EstadoApartado = 'Pendiente' | 'Entregado' | 'Cancelado' | 'Vencido';
+export interface LineaApartado { idItem: string; nombre: string; cantidad: number; precioUnitario: number }
+export interface Apartado {
+  id: string;
+  idUsuario: string;
+  lineas: LineaApartado[];
+  total: number;
+  estado: EstadoApartado;
+  creadoEn: string;
+  /** Pasado este momento la reserva se libera. */
+  venceEn: string;
+  resueltoEn?: string;
+  idVenta?: string;
+  nota?: string;
+  /** Solo lo ve la administradora. */
+  cliente?: { nombre: string; correo?: string; telefono?: string };
 }

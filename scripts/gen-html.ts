@@ -18,11 +18,12 @@ const api = process.env.EXPO_PUBLIC_API_URL ?? '';
 
 const csp = [
   "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // react-native-web inyecta estilos en línea
+  "script-src 'self' https://accounts.google.com/gsi/client", // el script oficial de "Continuar con Google"
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style", // react-native-web inyecta estilos en línea
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
-  `connect-src 'self' ${api}`.trim(),
+  `connect-src 'self' ${api} https://accounts.google.com/gsi/`.trim(),
+  "frame-src https://accounts.google.com/gsi/", // el botón de Google se dibuja en un iframe de Google
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -45,7 +46,7 @@ const html = `<!doctype html>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@300;400;500;600&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@200;300;400;500;600&display=swap" />
     <script src="/theme-init.js"></script>
     <style id="expo-reset">html,body{height:100%}body{overflow:hidden}#root{display:flex;height:100%;flex:1}</style>
     <style>${globalCss}</style>

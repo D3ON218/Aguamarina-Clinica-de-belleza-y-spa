@@ -1,7 +1,7 @@
 /**
- * Error de "API" (mock o real). `status` conserva el código HTTP del diseño
+ * Error de la API. `status` conserva el código HTTP
  * (400 validación, 401 sin sesión, 403 sin permiso, 404, 409 conflicto, 429 rate limit)
- * para que el paso de mock → servidor real no cambie el manejo de errores en pantallas.
+ * para que las pantallas decidan qué mostrar.
  */
 export class ApiError extends Error {
   constructor(

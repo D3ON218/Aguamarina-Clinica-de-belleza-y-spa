@@ -65,5 +65,11 @@ export function formatoRango(inicioIso: string, finIso: string): string {
 /** Días disponibles para el selector de fecha (hoy + N días). */
 export function proximosDias(cantidad: number, desde = new Date()): Date[] {
   const base = inicioDelDia(desde);
-  return Array.from({ length: cantidad }, (_, i) => sumarDias(base, i));
+  const dias: Date[] = [];
+  // Solo lunes a viernes: la clínica no trabaja sábados ni domingos.
+  for (let i = 0; dias.length < cantidad; i++) {
+    const d = sumarDias(base, i);
+    if (d.getDay() !== 0 && d.getDay() !== 6) dias.push(d);
+  }
+  return dias;
 }

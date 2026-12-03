@@ -1,10 +1,9 @@
-import { API_URL, modoRemoto } from './config';
+import { API_URL } from './config';
 import { ApiError } from './errors';
 import { limpiarSesion } from './store';
 
 /**
- * Cliente HTTP hacia la API real (server/). Se activa SOLO si EXPO_PUBLIC_API_URL
- * está definida; si no, lib/api.ts usa el mock del navegador.
+ * Cliente HTTP hacia la API (server/). La dirección sale de EXPO_PUBLIC_API_URL (ver .env.example).
  *
  *  - Sin secretos aquí: lo único "público" es la URL base. Las llaves (JWT_SECRET,
  *    DATA_KEY, credenciales de BD) viven solo en server/.env. Todo lo que empieza con
@@ -15,7 +14,7 @@ import { limpiarSesion } from './store';
  *  - `X-Requested-With` es la defensa CSRF que exige el servidor.
  *  - Tiempo límite de 10 s para no dejar la pantalla colgada.
  */
-export { API_URL, modoRemoto };
+export { API_URL };
 
 export async function http<T>(ruta: string, opciones: { metodo?: string; cuerpo?: unknown } = {}): Promise<T> {
   const ctrl = new AbortController();
@@ -36,7 +35,7 @@ export async function http<T>(ruta: string, opciones: { metodo?: string; cuerpo?
     return json as T;
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.');
+    throw new ApiError(0, 'No pudimos conectarnos. Revisa tu conexión a internet e inténtalo de nuevo.');
   } finally {
     clearTimeout(timer);
   }

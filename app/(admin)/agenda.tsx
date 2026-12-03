@@ -2,15 +2,12 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { Field } from '@/components/ui/Field';
 import { Badge, Cargando, Notice, Vacio, ErrorCarga } from '@/components/ui/Feedback';
-import { Card, Columnas, PageHeader } from '@/components/ui/Layout';
+import { Card, PageHeader } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
 import { useAsync } from '@/hooks/useAsync';
-import { useSession } from '@/hooks/useSession';
 import {
   ApiError,
-  actualizarConfiguracion,
   cerrarCita,
   obtenerAgenda,
   obtenerExpediente,
@@ -39,6 +36,8 @@ const TIPO: Record<EstadoCita, 'exito' | 'info' | 'error' | 'aviso'> = {
   Cancelada: 'error',
 };
 
+const COLOR_ESTADO: Record<EstadoCita, string> = { Confirmada: colors.exito, Finalizada: colors.info, NoShow: colors.aviso, Cancelada: colors.peligro };
+
 export default function Agenda() {
   const db = useDb();
   const [dia, setDia] = useState(new Date());
@@ -61,8 +60,7 @@ export default function Agenda() {
           </>
         }
       />
-      <Columnas gap={20}>
-        <View style={{ flex: 2, alignSelf: 'stretch', gap: 12 }}>
+      <View style={{ gap: 12 }}>
           <Text style={styles.resumen}>
             {datos ? `${datos.length} cita(s) · ${activas} por atender` : ' '}
           </Text>
@@ -72,17 +70,13 @@ export default function Agenda() {
           {(datos ?? []).map((c) => (
             <FilaCita key={c.id} cita={c} />
           ))}
-        </View>
-        <View style={{ flex: 1, alignSelf: 'stretch' }}>
-          <Parametros />
-        </View>
-      </Columnas>
+      </View>
     </>
   );
 }
 
 function FilaCita({ cita }: { cita: CitaAgenda }) {
-  const [confirmando, setConfirmando] = useState<'Finalizada' | 'NoShow' | null>(null);
+  const [confirmando, setConfirmando] = useState<'Finalizada' | 'NoShow' | 'Cancelada' | null>(null);
   const [error, setError] = useState<string>();
   const [verExp, setVerExp] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -104,7 +98,7 @@ function FilaCita({ cita }: { cita: CitaAgenda }) {
   };
 
   return (
-    <Card style={{ gap: 8 }}>
+    <Card style={{ gap: 8, borderLeftWidth: 5, borderLeftColor: COLOR_ESTADO[cita.estado] }}>
       <View style={styles.fila}>
         <Text style={styles.hora}>
           {hhmm(new Date(cita.inicio))} – {hhmm(new Date(cita.fin))}
@@ -124,11 +118,12 @@ function FilaCita({ cita }: { cita: CitaAgenda }) {
           <>
             <Button compacto titulo="Finalizar" onPress={() => setConfirmando('Finalizada')} />
             <Button compacto variante="secundario" titulo="No se presentó" onPress={() => setConfirmando('NoShow')} />
+            <Button compacto variante="fantasma" titulo="Cancelar cita" onPress={() => setConfirmando('Cancelada')} />
           </>
         ) : null}
         {confirmando ? (
           <>
-            <Text style={styles.sub}>¿Marcar como {confirmando === 'Finalizada' ? 'finalizada' : 'no se presentó'}?</Text>
+            <Text style={styles.sub}>{confirmando === 'Cancelada' ? '¿Cancelar esta cita?' : `¿Marcar como ${confirmando === 'Finalizada' ? 'finalizada' : 'no se presentó'}?`}</Text>
             <Button compacto titulo="Sí, confirmar" cargando={cargando} onPress={cerrar} />
             <Button compacto variante="secundario" titulo="No" onPress={() => setConfirmando(null)} />
           </>
@@ -156,43 +151,6 @@ function Expediente({ idUsuario }: { idUsuario: string }) {
       {h.observacionesAdicionales ? <Text style={styles.sub}>Observaciones: {h.observacionesAdicionales}</Text> : null}
       <Text style={[styles.sub, { opacity: 0.7 }]}>Llenado: {new Date(h.fechaLlenado).toLocaleDateString('es-MX')}</Text>
     </View>
-  );
-}
-
-/**
- * Parámetros configurables por la administradora (documento de diseño 2.3):
- * margen mínimo de cancelación (RNB-08) y horario de atención (rango de horarios).
- * El umbral de stock mínimo se configura por producto en "Catálogo".
- */
-function Parametros() {
-  const { configuracion: c } = useSession();
-  const [margen, setMargen] = useState(String(c.margenCancelacionHoras));
-  const [apertura, setApertura] = useState(String(c.horaApertura));
-  const [cierre, setCierre] = useState(String(c.horaCierre));
-  const [msg, setMsg] = useState<{ tipo: 'exito' | 'error'; texto: string }>();
-
-  const guardar = async () => {
-    const m = Number(margen), a = Number(apertura), z = Number(cierre);
-    if (![m, a, z].every(Number.isInteger) || m < 0 || a < 0 || z > 24 || a >= z) {
-      return setMsg({ tipo: 'error', texto: 'Revisa los valores: enteros, y la apertura debe ser menor al cierre (0–24).' });
-    }
-    try {
-      await actualizarConfiguracion({ margenCancelacionHoras: m, horaApertura: a, horaCierre: z });
-      setMsg({ tipo: 'exito', texto: 'Parámetros guardados.' });
-    } catch (e) {
-      setMsg({ tipo: 'error', texto: e instanceof ApiError ? e.message : 'No se pudo guardar.' });
-    }
-  };
-
-  return (
-    <Card>
-      <Text style={styles.expTitulo}>Parámetros de agenda</Text>
-      <Field etiqueta="Anticipación mínima para cancelar (horas)" keyboardType="numeric" value={margen} onChangeText={setMargen} />
-      <Field etiqueta="Hora de apertura (0–23)" keyboardType="numeric" value={apertura} onChangeText={setApertura} />
-      <Field etiqueta="Hora de cierre (1–24)" keyboardType="numeric" value={cierre} onChangeText={setCierre} />
-      {msg ? <Notice tipo={msg.tipo}>{msg.texto}</Notice> : null}
-      <Button bloque compacto titulo="Guardar parámetros" onPress={guardar} />
-    </Card>
   );
 }
 

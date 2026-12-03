@@ -2,6 +2,7 @@ import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Loto } from '@/components/Loto';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Cargando, Notice } from '@/components/ui/Feedback';
@@ -37,6 +38,8 @@ export default function Agendar() {
 
   // Permite llegar desde el catálogo con /agendar?servicio=<id> (se lee al montar).
   const [ids, setIds] = useState<string[]>(servicioInicial ? [servicioInicial] : []);
+  // Si llegó eligiendo un servicio, no se vuelve a pedir: solo se muestra en el resumen. Desde "Mis citas" sí se elige.
+  const servicioFijo = Boolean(servicioInicial);
   const [fecha, setFecha] = useState(claveDia(new Date()));
   const [horaElegida, setHora] = useState<string | null>(null);
   const [alternativos, setAlternativos] = useState<string[]>([]);
@@ -98,18 +101,21 @@ export default function Agendar() {
 
   if (usuario && !usuario.tieneCuestionario) {
     return (
-      <Notice tipo="aviso">
-        Para agendar necesitas completar tu cuestionario de salud (RNB-01). Contacta a la clínica para actualizarlo.
-      </Notice>
+      <View style={styles.previo}>
+        <Loto ancho={110} />
+        <Text accessibilityRole="header" style={styles.previoTitulo}>Antes de agendar, cuéntanos de ti</Text>
+        <Text style={styles.previoTexto}>Para cuidarte mejor necesitamos conocer tus alergias, lesiones y padecimientos. Solo toma un par de minutos y la información se guarda de forma segura: únicamente la verá la clínica.</Text>
+        <Button titulo="Llenar mi cuestionario" onPress={() => router.push('/perfil')} />
+      </View>
     );
   }
 
   return (
     <>
-      <PageHeader sobretitulo="Reservar" titulo="Agendar cita" descripcion="Elige tus servicios, la fecha y un horario disponible." />
+      <PageHeader sobretitulo="Reservar" titulo="Agendar cita" descripcion={servicioFijo ? (elegidos[0] ? `${elegidos[0].nombre}: elige la fecha y un horario disponible.` : 'Elige la fecha y un horario disponible.') : 'Elige tus servicios, la fecha y un horario disponible.'} />
       <Columnas gap={20}>
         <View style={{ flex: 2, alignSelf: 'stretch', gap: 16 }}>
-          <Card style={{ gap: 12 }}>
+          {servicioFijo ? null : <Card style={{ gap: 12 }}>
             <Text style={styles.paso}>1 · Servicio(s)</Text>
             {catalogo.cargando && !catalogo.datos ? <Cargando /> : null}
             <View style={styles.wrap}>
@@ -117,10 +123,10 @@ export default function Agendar() {
                 <Chip key={s.id} texto={`${s.nombre} · ${dinero(s.precio)}`} activo={ids.includes(s.id)} onPress={() => alternarServicio(s.id)} />
               ))}
             </View>
-          </Card>
+          </Card>}
 
           <Card style={{ gap: 12 }}>
-            <Text style={styles.paso}>2 · Fecha</Text>
+            <Text style={styles.paso}>{servicioFijo ? '1' : '2'} · Fecha</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {dias.map((d) => (
                 <Chip
@@ -139,8 +145,7 @@ export default function Agendar() {
           </Card>
 
           <Card style={{ gap: 12 }}>
-            <Text style={styles.paso}>3 · Hora</Text>
-            {!ids.length ? <Text style={styles.ayuda}>Primero elige al menos un servicio.</Text> : null}
+            <Text style={styles.paso}>{servicioFijo ? '2' : '3'} · Hora</Text>
             {ids.length && horarios.cargando && !horarios.datos ? <Cargando filas={1} /> : null}
             {ids.length && horarios.datos && !horarios.datos.length ? (
               <Notice tipo="aviso">No hay horarios libres para esa fecha. Prueba con otro día.</Notice>
@@ -170,7 +175,7 @@ export default function Agendar() {
 
         {/* Resumen (4 · Confirmar) */}
         <Card style={[styles.resumen, { alignSelf: 'stretch' }]}>
-          <Text style={styles.paso}>4 · Confirma tu cita</Text>
+          <Text style={styles.paso}>{servicioFijo ? '3' : '4'} · Confirma tu cita</Text>
           {elegidos.length ? (
             <>
               {elegidos.map((s) => (
@@ -198,6 +203,9 @@ export default function Agendar() {
 }
 
 const styles = StyleSheet.create({
+  previo: { alignItems: 'center', gap: 12, alignSelf: 'center', maxWidth: 560, width: '100%', marginTop: 24, padding: 32, borderRadius: 20, borderWidth: 1, borderColor: colors.borde, backgroundColor: colors.superficie },
+  previoTitulo: { fontSize: 24, fontWeight: 'bold', color: colors.texto, textAlign: 'center' },
+  previoTexto: { fontSize: 16, lineHeight: 24, color: colors.textoSecundario, textAlign: 'center', marginBottom: 6 },
   paso: { fontSize: 15, fontWeight: 'bold', color: colors.texto },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   ayuda: { fontSize: 12, color: colors.textoSecundario },

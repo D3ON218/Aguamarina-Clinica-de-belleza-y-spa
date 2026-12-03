@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-import { modoRemoto } from './config';
-import { VERSION_DB, crearSeed, crearVacio } from './seed';
+import { VERSION_DB, crearVacio } from './estado';
 import type { DbState } from './types';
 
 /**
- * Store global mínimo (patrón "external store" de React) que hace de BASE DE
- * DATOS mock mientras no exista el backend Node.js/MySQL del diseño.
+ * Store global mínimo (patrón "external store" de React): guarda la sesión, la configuración vigente y un
+ * contador de revisión que avisa a las pantallas cuándo volver a pedir sus datos a la API.
  *
  * POR QUÉ NO Redux/Zustand/Context:
  *  - Cero dependencias nuevas (menos peso, menos riesgo con el SDK de Expo).
@@ -21,8 +20,7 @@ import type { DbState } from './types';
 
 const CLAVE = 'aguamarina.db';
 
-// En modo servidor NO se carga el historial de demostración (cientos de KB inútiles).
-let estado: DbState = modoRemoto ? crearVacio() : crearSeed();
+let estado: DbState = crearVacio();
 const oyentes = new Set<() => void>();
 
 export const getEstado = () => estado;
@@ -62,15 +60,10 @@ export function hidratar() {
       if (guardado.version === VERSION_DB) base = guardado;
     }
   } catch {
-    // JSON corrupto → se usa el seed.
+    // JSON corrupto → se parte de cero.
   }
   estado = { ...base, hidratado: true, revision: estado.revision + 1 };
   oyentes.forEach((o) => o());
-}
-
-/** Borra todo y vuelve a los datos de demostración (útil en pruebas). */
-export function reiniciarDatos() {
-  setEstado({ ...(modoRemoto ? crearVacio() : crearSeed()), hidratado: true });
 }
 
 /** Cierra la sesión local (la cookie del servidor caducó o fue revocada). */

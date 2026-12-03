@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { Image, StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 
 import { Carrusel } from '@/components/Carrusel';
@@ -13,8 +13,10 @@ import { Container } from '@/components/ui/Layout';
 import { Reveal } from '@/components/ui/Reveal';
 import { colors, fonts } from '@/constants/theme';
 import { useLayout } from '@/hooks/useLayout';
+import { useAsync } from '@/hooks/useAsync';
 import { useSession } from '@/hooks/useSession';
-import { dinero, duracion } from '@/lib/format';
+import { obtenerMasPedidos, obtenerOpiniones, obtenerPromocionesPublicas } from '@/lib/api';
+import { dinero } from '@/lib/format';
 import { DIAPOSITIVAS } from '@/lib/home-data';
 import { useT } from '@/lib/i18n';
 import { imagenes } from '@/lib/imagenes';
@@ -31,7 +33,7 @@ import { dataset } from '@/lib/web';
  *  - Servicios como CARTA de spa (nombre ···· precio), no como rejilla de tarjetas.
  *  - Promoción destacada sobre fondo marino con la imagen en arco.
  *  - Pasos de reserva (sí es una secuencia real → numeración justificada).
- *  - Testimonios (de ejemplo), CTA final, contacto con formulario y pie.
+ *  - Testimonios (reseñas destacadas), CTA final, contacto con formulario y pie.
  * CTA a "Agendar" aparece en: cabecera, hero, carrusel, promoción, banda final y contacto.
  */
 /** Entrada del hero: sube y aparece con retardo escalonado (CSS `[data-anim=rise]`). */
@@ -56,35 +58,45 @@ export default function Inicio() {
   const { usuario } = useSession();
   const db = useDb();
   const [anchoArco, setAnchoArco] = useState(360);
-  const servicios = db.servicios.filter((s) => s.activo).slice(0, 8);
-  const destino = usuario ? (usuario.rol === 'admin' ? '/agenda' : '/agendar') : '/registro';
+  const masPedidos = useAsync(() => obtenerMasPedidos(), [db.revision]);
+  const opiniones = useAsync(() => obtenerOpiniones(), [db.revision]);
+  const promos = useAsync(() => obtenerPromocionesPublicas(), [db.revision]);
+  const catalogo = usuario?.rol === 'cliente' ? '/catalogo' : '/catalogo-publico';
+  // Con sesión: la clienta ve sus citas y la administradora su agenda; sin sesión, se inicia sesión para agendar.
+  const destinoHero = usuario ? (usuario.rol === 'admin' ? '/agenda' : '/mis-citas') : '/login';
+  const etiquetaHero = usuario ? (usuario.rol === 'admin' ? t('hero.agenda') : t('hero.cuenta')) : t('hero.entrar');
+  const destinoAgendar = usuario ? (usuario.rol === 'admin' ? '/agenda' : '/agendar') : '/login';
+  // Promoción: la que publicó la administradora.
+  const promo = promos.datos?.[0];
+  const promoImagen = promo?.imagenes?.[0];
   const h1 = esMovil ? 40 : esEscritorio ? 68 : 54;
 
   return (
     <PageShell completo pie>
-      {/* ───────── Hero ───────── */}
+      {/* ───────── Hero: el carrusel es el fondo de toda la sección ───────── */}
       <View style={{ backgroundColor: colors.perla }}>
-        <Container style={{ paddingTop: esMovil ? 28 : 56, paddingBottom: 24, flexDirection: esEscritorio ? 'row' : 'column', gap: esEscritorio ? 56 : 36, alignItems: esEscritorio ? 'center' : 'stretch' }}>
-          <View style={{ flex: esEscritorio ? 1.1 : undefined, gap: 22 }}>
-            <Rise>
-              <Text accessibilityRole="header" aria-level={1} style={[styles.h1, { fontSize: h1, lineHeight: h1 * 1.02 }]}>{t('hero.h1')}</Text>
-            </Rise>
-            <Rise retardo={0.15}>
-              <Text style={styles.lead}>{t('hero.sub')}</Text>
-            </Rise>
-            <Rise retardo={0.3} style={{ gap: 12 }}>
-              <View style={styles.botones}>
-                <Link href={destino as never} asChild><Button titulo={usuario ? t('hero.cuenta') : t('hero.cta')} /></Link>
-                <Link href="/catalogo-publico" asChild><Button variante="secundario" titulo={t('hero.cta2')} /></Link>
-              </View>
-              <Text style={styles.nota}>{t('hero.nota')}</Text>
-            </Rise>
-          </View>
-          <Rise retardo={0.25} style={{ flex: esEscritorio ? 0.9 : undefined }}>
-            <Carrusel diapositivas={DIAPOSITIVAS} />
-          </Rise>
-        </Container>
-        <Ola alto={esMovil ? 60 : 96} />
+        <Carrusel diapositivas={DIAPOSITIVAS} margenInferior={esMovil ? 60 : 96} minAlto={esMovil ? 640 : 600}>
+          <Container style={{ paddingTop: esMovil ? 40 : 72, paddingBottom: esMovil ? 200 : 140, paddingHorizontal: esMovil ? 56 : 80 }}>
+            <View style={{ gap: 22, maxWidth: 600 }}>
+              <Rise>
+                <Text accessibilityRole="header" aria-level={1} style={[styles.h1, { fontSize: h1, lineHeight: h1 * 1.02 }]}>{t('hero.h1')}</Text>
+              </Rise>
+              <Rise retardo={0.15}>
+                <Text style={styles.lead}>{t('hero.sub')}</Text>
+              </Rise>
+              <Rise retardo={0.3} style={{ gap: 12 }}>
+                <View style={styles.botones}>
+                  <Link href={destinoHero as never} asChild><Button titulo={etiquetaHero} /></Link>
+                  <Link href={catalogo as never} asChild>
+                    <Pressable accessibilityRole="link" style={styles.botonClaro}><Text style={styles.botonClaroTexto}>{t('hero.cta2')}</Text></Pressable>
+                  </Link>
+                </View>
+                <Text style={styles.nota}>{t('hero.nota')}</Text>
+              </Rise>
+            </View>
+          </Container>
+        </Carrusel>
+        <View style={{ marginTop: esMovil ? -60 : -96 }}><Ola alto={esMovil ? 60 : 96} /></View>
       </View>
 
       {/* ───────── Carta de tratamientos ───────── */}
@@ -93,51 +105,47 @@ export default function Inicio() {
           <Reveal><Text accessibilityRole="header" aria-level={2} style={styles.h2}>{t('srv.titulo')}</Text></Reveal>
           <Reveal delay={80}><Text style={styles.sub}>{t('srv.sub')}</Text></Reveal>
         </View>
-        <View style={[styles.carta, { columnGap: 56 }]}>
-          {servicios.map((s, k) => (
-            <Reveal key={s.id} delay={(k % 2) * 80} style={{ width: esEscritorio ? '47%' : '100%' }}>
-              <Link href={{ pathname: '/agendar', params: { servicio: s.id } }} asChild>
-                <View accessibilityRole="link" {...dataset({ lift: '1' })} style={styles.item}>
-                  <View style={styles.itemFila}>
-                    <Text style={styles.itemNombre} numberOfLines={2}>{s.nombre}</Text>
-                    <View style={styles.guia} />
-                    <Text style={styles.itemPrecio}>{dinero(s.precio)}</Text>
-                  </View>
-                  <Text style={styles.itemDet}>{duracion(s.duracionMin)} · {s.categoria}</Text>
-                </View>
-              </Link>
+        {masPedidos.cargando && !masPedidos.datos ? <Text style={styles.sub}>…</Text> : null}
+        <View style={styles.pedidos}>
+          {(masPedidos.datos ?? []).map((sv, k) => (
+            <Reveal key={sv.id} delay={k * 90} style={{ flexBasis: 280, flexGrow: 1 }}>
+              <View style={styles.pedido}>
+                <Text style={styles.pedidoNum}>{String(k + 1).padStart(2, '0')}</Text>
+                <Text accessibilityRole="header" aria-level={3} style={styles.pedidoNombre}>{sv.nombre}</Text>
+                <Text style={styles.pedidoDesc}>{sv.descripcion}</Text>
+                <Link href={catalogo as never} asChild><Button variante="secundario" compacto titulo={t('srv.mas')} /></Link>
+              </View>
             </Reveal>
           ))}
         </View>
-        <Reveal style={{ marginTop: 28, alignSelf: 'flex-start' }}>
-          <Link href="/catalogo-publico" asChild><Button variante="secundario" titulo={t('srv.todos')} /></Link>
-        </Reveal>
       </Seccion>
 
       {/* ───────── Promoción destacada ───────── */}
+      {promo ? (
       <View style={{ backgroundColor: colors.marino }}>
         <Container style={{ paddingVertical: esMovil ? 52 : 88, flexDirection: esEscritorio ? 'row' : 'column', gap: esEscritorio ? 72 : 36, alignItems: 'center' }}>
           <Reveal style={{ width: '100%', maxWidth: 360, flexShrink: 0 }}>
             <View onLayout={(e: LayoutChangeEvent) => setAnchoArco(e.nativeEvent.layout.width)} style={{ width: '100%', aspectRatio: 4 / 5, overflow: 'hidden', borderTopLeftRadius: anchoArco / 2, borderTopRightRadius: anchoArco / 2, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
-              <Image source={imagenes.papa} resizeMode="cover" accessibilityLabel={t('promo.titulo')} style={{ width: '100%', height: '100%' }} />
+              <Image source={promoImagen?.startsWith('data:') ? { uri: promoImagen } : imagenes[(promoImagen ?? 'promociones') as keyof typeof imagenes]} resizeMode="cover" accessibilityLabel={promo.titulo} style={{ width: '100%', height: '100%' }} />
             </View>
           </Reveal>
           <View style={{ flex: 1, gap: 18 }}>
-            <Reveal><Text accessibilityRole="header" aria-level={2} style={[styles.h2, { color: '#fff' }]}>{t('promo.titulo')}</Text></Reveal>
-            <Reveal delay={80}><Text style={[styles.sub, { color: 'rgba(255,255,255,0.8)', maxWidth: 520 }]}>{t('promo.texto')}</Text></Reveal>
+            <Reveal><Text accessibilityRole="header" aria-level={2} style={[styles.h2, { color: '#fff' }]}>{promo.titulo}</Text></Reveal>
+            <Reveal delay={80}><Text style={[styles.sub, { color: 'rgba(255,255,255,0.8)', maxWidth: 520 }]}>{promo.descripcion}</Text></Reveal>
             <Reveal delay={140}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 14 }}>
-                <Text style={styles.precioGrande}>{dinero(840)}</Text>
-                <Text style={styles.antes}>{dinero(1050)}</Text>
+                <Text style={styles.precioGrande}>{dinero(promo.precio)}</Text>
+                {promo.precioAntes ? <Text style={styles.antes}>{dinero(promo.precioAntes)}</Text> : null}
               </View>
               <Text style={[styles.nota, { color: 'rgba(255,255,255,0.65)', marginTop: 4 }]}>{t('promo.regalo')}</Text>
             </Reveal>
             <Reveal delay={200} style={{ alignSelf: 'flex-start' }}>
-              <Link href={{ pathname: '/agendar', params: { servicio: 'srv-papa' } }} asChild><Button titulo={t('promo.cta')} /></Link>
+              <Link href={(usuario?.rol === 'admin' ? '/agenda' : promo.idServicio ? { pathname: '/agendar', params: { servicio: promo.idServicio } } : '/agendar') as never} asChild><Button titulo={t('promo.cta')} /></Link>
             </Reveal>
           </View>
         </Container>
       </View>
+      ) : null}
 
       {/* ───────── Pasos (secuencia real) ───────── */}
       <Seccion vertical={80}>
@@ -156,17 +164,19 @@ export default function Inicio() {
       </Seccion>
 
       {/* ───────── Testimonios ───────── */}
-      <Seccion fondo={colors.perla} vertical={80}>
-        <Reveal><Text accessibilityRole="header" aria-level={2} style={[styles.h2, { marginBottom: 32 }]}>{t('test.titulo')}</Text></Reveal>
-        <Testimonios />
-      </Seccion>
+      {opiniones.datos?.length ? (
+        <Seccion fondo={colors.perla} vertical={80}>
+          <Reveal><Text accessibilityRole="header" aria-level={2} style={[styles.h2, { marginBottom: 32 }]}>{t('test.titulo')}</Text></Reveal>
+          <Testimonios opiniones={opiniones.datos} />
+        </Seccion>
+      ) : null}
 
       {/* ───────── CTA final ───────── */}
       <View style={{ backgroundColor: colors.lotoSuave }}>
         <Container style={{ paddingVertical: esMovil ? 48 : 72, alignItems: 'center', gap: 18 }}>
           <Reveal><Text accessibilityRole="header" aria-level={2} style={[styles.h2, { textAlign: 'center' }]}>{t('cta.titulo')}</Text></Reveal>
           <Reveal delay={80}><Text style={[styles.sub, { textAlign: 'center', maxWidth: 520 }]}>{t('cta.sub')}</Text></Reveal>
-          <Reveal delay={140}><Link href={destino as never} asChild><Button titulo={t('cta.btn')} /></Link></Reveal>
+          <Reveal delay={140}><Link href={destinoAgendar as never} asChild><Button titulo={usuario ? t('cta.agendar') : t('cta.btn')} /></Link></Reveal>
         </Container>
       </View>
 
@@ -188,12 +198,19 @@ export default function Inicio() {
 }
 
 const styles = StyleSheet.create({
-  h1: { color: colors.texto, fontFamily: fonts.titulo, fontWeight: '600', letterSpacing: -0.5 },
-  lead: { color: colors.textoSecundario, fontSize: 18, lineHeight: 28, maxWidth: 520 },
+  h1: { color: '#fff', fontFamily: fonts.titulo, fontWeight: '600', letterSpacing: -0.5 },
+  lead: { color: 'rgba(255,255,255,0.9)', fontSize: 18, lineHeight: 28, maxWidth: 520 },
   botones: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  nota: { color: colors.textoTenue, fontSize: 13 },
+  nota: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
+  botonClaro: { paddingVertical: 14, paddingHorizontal: 20, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' } as never,
+  botonClaroTexto: { color: '#fff', fontSize: 14, fontWeight: 'bold' },
   h2: { color: colors.texto, fontFamily: fonts.titulo, fontSize: 42, lineHeight: 46, fontWeight: '600', letterSpacing: -0.3 },
   sub: { color: colors.textoSecundario, fontSize: 17, lineHeight: 26, maxWidth: 560 },
+  pedidos: { flexDirection: 'row', flexWrap: 'wrap', gap: 28 },
+  pedido: { gap: 12, paddingTop: 18, borderTopWidth: 2, borderTopColor: colors.loto, alignItems: 'flex-start' },
+  pedidoNum: { color: colors.loto, fontFamily: fonts.titulo, fontSize: 22, fontWeight: '600' },
+  pedidoNombre: { color: colors.texto, fontFamily: fonts.titulo, fontSize: 34, lineHeight: 38, fontWeight: '600' },
+  pedidoDesc: { color: colors.textoSecundario, fontSize: 16, lineHeight: 24, marginBottom: 6 },
   carta: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 22 },
   item: { gap: 4, cursor: 'pointer' } as never,
   itemFila: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },

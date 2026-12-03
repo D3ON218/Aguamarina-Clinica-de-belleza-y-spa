@@ -10,6 +10,7 @@ import { SOCIAL } from '@/lib/home-data';
  */
 const ITEMS = [
   { id: 'ig', etiqueta: 'Instagram', url: SOCIAL.instagram, glifo: '◎' },
+  { id: 'fb', etiqueta: 'Facebook', url: SOCIAL.facebook, glifo: 'f' },
   { id: 'wa', etiqueta: 'WhatsApp', url: SOCIAL.whatsapp, glifo: '✆' },
   { id: 'tel', etiqueta: SOCIAL.telefonoTexto, url: SOCIAL.telefono, glifo: '☎' },
 ];

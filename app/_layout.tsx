@@ -16,7 +16,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 /**
  * Layout raíz. Responsabilidades:
- *  1. Hidratar la "base de datos" mock desde localStorage una sola vez, ya en el
+ *  1. Recuperar del navegador la sesión guardada (localStorage) una sola vez, ya en el
  *     navegador (en el servidor de exportación estática no existe localStorage).
  *  2. Declarar un Stack sin cabecera nativa: la cabecera la dibuja SiteHeader.
  *

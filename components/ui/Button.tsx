@@ -1,12 +1,13 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius } from '@/constants/theme';
+import { señalarEnvio } from '@/lib/envio';
 
 type Variante = 'primario' | 'secundario' | 'peligro' | 'fantasma';
 
 interface Props {
   titulo: string;
-  onPress?: () => void;
+  onPress?: (e: GestureResponderEvent) => void;
   variante?: Variante;
   cargando?: boolean;
   deshabilitado?: boolean;
@@ -29,7 +30,7 @@ export function Button({ titulo, onPress, variante = 'primario', cargando, desha
       accessibilityRole="button"
       accessibilityState={{ disabled: !!inactivo, busy: !!cargando }}
       disabled={inactivo}
-      onPress={onPress}
+      onPress={(e) => { señalarEnvio(); onPress?.(e); }}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.base,
         compacto && styles.compacto,

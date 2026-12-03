@@ -1,13 +1,17 @@
 import { Link, Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { PageShell } from '@/components/PageShell';
+import { AccesoGoogle } from '@/components/AccesoGoogle';
+import { AuthLayout } from '@/components/AuthLayout';
+import { AvisoLegal } from '@/components/AvisoLegal';
 import { Button } from '@/components/ui/Button';
+import { Casilla } from '@/components/ui/Casilla';
 import { Field } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/Feedback';
 import { Card } from '@/components/ui/Layout';
 import { colors } from '@/constants/theme';
+import { dataset } from '@/lib/web';
 import { useSession } from '@/hooks/useSession';
 import { ApiError, iniciarSesion, registrarCuenta } from '@/lib/api';
 import {
@@ -45,6 +49,7 @@ export default function Registro() {
   const [err2, setErr2] = useState<Errores<CampoP2>>({});
   const [errorGeneral, setErrorGeneral] = useState<string>();
   const [cargando, setCargando] = useState(false);
+  const [leyendo, setLeyendo] = useState(false);
 
   if (listo && usuario) return <Redirect href={usuario.rol === 'admin' ? '/agenda' : '/catalogo'} />;
 
@@ -89,7 +94,7 @@ export default function Registro() {
         },
       });
       // El diseño devuelve a INT-01; aquí se inicia sesión directamente (menos pasos para la clienta, RNF-05).
-      await iniciarSesion(d.correo, d.password, 'cliente');
+      await iniciarSesion(d.correo, d.password);
       router.replace('/catalogo');
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -105,8 +110,9 @@ export default function Registro() {
   };
 
   return (
-    <PageShell oscuro>
+    <AuthLayout titulo="Tu próxima cita está a un clic." texto="Crea tu cuenta, llena tu cuestionario de salud una sola vez y reserva cuando quieras.">
       <Card style={styles.card}>
+        <View {...dataset({ anim: 'rise' })} style={{ '--d': '0.18s' } as never}>
         <Text style={styles.subtitle}>{paso === 1 ? 'PASO 1 DE 2' : 'PASO 2 DE 2'}</Text>
         <Text accessibilityRole="header" style={styles.title}>
           {paso === 1 ? 'Crear cuenta' : 'Cuestionario de salud'}
@@ -121,21 +127,18 @@ export default function Registro() {
 
         {paso === 1 ? (
           <>
+            <AccesoGoogle alError={setErrorGeneral} separador="abajo" />
             <Field etiqueta="Nombre(s)" value={d.nombre} onChangeText={(v) => setD({ ...d, nombre: v })} error={err1.nombre} autoComplete="given-name" />
             <Field etiqueta="Apellidos" value={d.apellido} onChangeText={(v) => setD({ ...d, apellido: v })} error={err1.apellido} autoComplete="family-name" />
-            <Field etiqueta="Correo electrónico" placeholder="hola@ejemplo.com" keyboardType="email-address" autoCapitalize="none" value={d.correo} onChangeText={(v) => setD({ ...d, correo: v })} error={err1.correo} autoComplete="email" />
+            <Field etiqueta="Correo electrónico" placeholder="johanna@gmail.com" keyboardType="email-address" autoCapitalize="none" value={d.correo} onChangeText={(v) => setD({ ...d, correo: v })} error={err1.correo} autoComplete="email" />
             <Field etiqueta="Teléfono (opcional)" keyboardType="phone-pad" value={d.telefono} onChangeText={(v) => setD({ ...d, telefono: v })} error={err1.telefono} autoComplete="tel" />
-            <Field etiqueta="Contraseña" alternarVisibilidad ayuda="Mínimo 8 caracteres, con letras y números." value={d.password} onChangeText={(v) => setD({ ...d, password: v })} error={err1.password} autoComplete="new-password" />
+            <Field etiqueta="Contraseña" alternarVisibilidad value={d.password} onChangeText={(v) => setD({ ...d, password: v })} error={err1.password} autoComplete="new-password" />
             <Field etiqueta="Confirmar contraseña" alternarVisibilidad value={d.confirmar} onChangeText={(v) => setD({ ...d, confirmar: v })} error={err1.confirmar} autoComplete="new-password" />
 
             <View style={{ marginBottom: 15 }}>
-              <Text
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: d.privacidad }}
-                onPress={() => setD({ ...d, privacidad: !d.privacidad })}
-                style={styles.check}>
-                {d.privacidad ? '☑' : '☐'} Acepto el aviso de privacidad (tratamiento de mis datos personales y de salud conforme a la LFPDPPP).
-              </Text>
+              <Casilla texto="Acepto el aviso de privacidad." valor={d.privacidad} onChange={(v) => setD({ ...d, privacidad: v })} />
+              <Pressable accessibilityRole="button" onPress={() => setLeyendo(true)} style={{ marginLeft: 32, alignSelf: 'flex-start' }}><Text style={{ color: colors.acentoFuerte, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' }}>Leer el aviso de privacidad</Text></Pressable>
+              {leyendo ? <AvisoLegal tipo="privacidad" alCerrar={() => setLeyendo(false)} /> : null}
               {err1.privacidad ? <Text style={styles.error}>{err1.privacidad}</Text> : null}
             </View>
 
@@ -159,17 +162,17 @@ export default function Registro() {
             Inicia sesión
           </Link>
         </View>
+        </View>
       </Card>
-    </PageShell>
+    </AuthLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 24 },
+  card: { width: '100%', maxWidth: 520, padding: 28 },
   subtitle: { color: colors.primario, fontSize: 12, fontWeight: 'bold', letterSpacing: 1 },
   title: { fontSize: 28, fontWeight: 'bold', color: colors.texto, marginTop: 4 },
   description: { color: colors.textoSecundario, fontSize: 14, marginBottom: 20 },
-  check: { fontSize: 13, color: colors.textoEtiqueta, lineHeight: 20, cursor: 'pointer' } as never,
   error: { color: colors.peligro, fontSize: 12, marginTop: 4 },
   footerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
   footerText: { color: colors.textoSecundario, fontSize: 13 },

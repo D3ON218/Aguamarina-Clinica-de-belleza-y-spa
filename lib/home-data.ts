@@ -3,11 +3,7 @@ import type { ImagenKey } from './types';
 /**
  * Contenido de la home que NO viene de la base de datos: diapositivas del carrusel,
  * enlaces sociales y testimonios.
- *
- * ⚠️ TESTIMONIOS: son TEXTOS DE EJEMPLO para ver el diseño. No son reseñas reales.
- * Reemplázalos por opiniones auténticas (con permiso de la clienta) antes de publicar;
- * mientras `__DEV__` sea true la página muestra un aviso (ver components/Testimonios.tsx).
- */
+ * */
 export interface Diapositiva {
   id: string;
   titulo: string;
@@ -30,14 +26,9 @@ export const DIAPOSITIVAS: Diapositiva[] = [
 
 export const SOCIAL = {
   instagram: 'https://www.instagram.com/aguamarina.zam',
+  facebook: 'https://www.facebook.com/aguamarinaclinicadebellezaspa/',
   // Se asume lada de México (+52); confirmar que el número recibe WhatsApp.
   whatsapp: 'https://wa.me/523511003704',
   telefono: 'tel:+523511003704',
   telefonoTexto: '351 100 3704',
 };
-
-export const TESTIMONIOS = [
-  { id: 't1', nombre: 'Mariana R.', servicio: 'Limpieza facial profunda', texto: 'Salí con la piel descansada y suave. Agendé desde el celular en un minuto y no tuve que llamar.' },
-  { id: 't2', nombre: 'Luis A.', servicio: 'Promoción Papá', texto: 'Se lo regalé a mi papá y quedó encantado. Muy buen trato y todo puntual.' },
-  { id: 't3', nombre: 'Daniela V.', servicio: 'Facial lifting', texto: 'Me explicaron cada paso y el resultado se nota. Ya reservé mi siguiente cita.' },
-];

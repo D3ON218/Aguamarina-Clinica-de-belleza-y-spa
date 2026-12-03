@@ -1,26 +1,36 @@
 import { Link, usePathname, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Campanita } from '@/components/Campanita';
+import { MenuCuenta, OpcionesCuenta } from '@/components/MenuCuenta';
 import { Preferencias } from '@/components/Preferencias';
 import { Container } from '@/components/ui/Layout';
 import { colors, fonts } from '@/constants/theme';
 import { useLayout } from '@/hooks/useLayout';
 import { useSession } from '@/hooks/useSession';
 import { cerrarSesion } from '@/lib/api';
-import { useT, type ClaveI18n } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { imagenes } from '@/lib/imagenes';
 import type { Rol } from '@/lib/types';
 import { dataset } from '@/lib/web';
 
-interface Enlace { clave: ClaveI18n; href: string }
+import type { Enlace } from '@/lib/menus';
+
+/** Último desplazamiento calculado de la marca: al cambiar de página el encabezado se vuelve a montar y parte de aquí (así no "entra" desde la izquierda). */
+let despGuardado = 0;
 
 /** Menús por rol (mapas de navegación del diseño, sección 6.1). */
+const LOGO_W = 150;
+const RELACION = 1500 / 541; // proporción de la imagen de la sirena
+
 const MENUS: Record<'publico' | Rol, Enlace[]> = {
   publico: [{ clave: 'nav.inicio', href: '/' }, { clave: 'nav.catalogo', href: '/catalogo-publico' }],
-  cliente: [{ clave: 'nav.catalogo', href: '/catalogo' }, { clave: 'nav.agendar', href: '/agendar' }, { clave: 'nav.citas', href: '/mis-citas' }],
-  admin: [{ clave: 'nav.agenda', href: '/agenda' }, { clave: 'nav.catalogo', href: '/gestion-catalogo' }, { clave: 'nav.venta', href: '/venta' }, { clave: 'nav.inventario', href: '/inventario' }, { clave: 'nav.reportes', href: '/reportes' }],
+  cliente: [{ clave: 'nav.inicio', href: '/' }, { clave: 'nav.catalogo', href: '/catalogo' }, { clave: 'nav.agendar', href: '/agendar' }, { clave: 'nav.citas', href: '/mis-citas' }, { clave: 'nav.apartados', href: '/mis-apartados' }],
+  // La administradora ve el sitio como lo vería una clienta; su gestión está en "Panel de administración" (menú de cuenta).
+  admin: [{ clave: 'nav.inicio', href: '/' }, { clave: 'nav.catalogo', href: '/catalogo-publico' }],
 };
+
 
 /**
  * Barra superior. Escritorio: marca · enlaces · preferencias · sesión.
@@ -32,9 +42,40 @@ export function SiteHeader() {
   const { usuario, rol } = useSession();
   const ruta = usePathname();
   const router = useRouter();
-  const { esMovil } = useLayout();
+  const { ancho } = useLayout();
+  // Con enlaces + cuenta + zoom de escritorio la barra necesita ~1000 px; por debajo se usa el panel desplegable.
+  const esMovil = ancho < 1000;
   const t = useT();
   const [abierto, setAbierto] = useState(false);
+  // La marca se centra entre el borde izquierdo de la pantalla y el primer enlace (se mide en el DOM y se desplaza con transform).
+  const barraRef = useRef<View>(null);
+  const menuRef = useRef<View>(null);
+  const [desp, setDespEstado] = useState(despGuardado);
+  const setDesp = (v: number | ((d: number) => number)) => setDespEstado((d) => (despGuardado = typeof v === 'function' ? v(d) : v));
+  useLayoutEffect(() => {
+    const barra = barraRef.current as unknown as HTMLElement | null;
+    // Se ubica la marca por su etiqueta (el Link asChild pisa refs, y el <a> es en línea: el transform va en el View interno).
+    const marca = barra?.querySelector('[aria-label^="Agua Marina"]') as HTMLElement | null;
+    const menu = menuRef.current as unknown as HTMLElement | null;
+    if (esMovil || !barra || !marca || !menu) { setDesp(0); return; }
+    let vueltas = 0;
+    const medir = () => {
+      const b = barra.getBoundingClientRect();
+      const m = marca.getBoundingClientRect();
+      const q = menu.getBoundingClientRect();
+      const escala = b.width / (barra.offsetWidth || b.width) || 1; // el zoom de escritorio escala las medidas
+      // Diferencia (en px de pantalla) entre el centro del hueco izquierdo y el centro actual de la marca.
+      const falta = (q.left - b.left) / 2 - (m.left + m.width / 2 - b.left);
+      if (Math.abs(falta) > 1 && vueltas++ < 8) {
+        setDesp((d) => Math.max(-600, Math.min(600, d + falta / escala)));
+        requestAnimationFrame(medir); // vuelve a medir hasta que el centro coincida
+      }
+    };
+    medir();
+    const obs = new ResizeObserver(() => { vueltas = 0; medir(); });
+    [barra, marca, menu].forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [ancho, esMovil, usuario, rol]);
   const enlaces = MENUS[rol ?? 'publico'];
 
   const salir = () => { setAbierto(false); cerrarSesion(); router.replace('/'); };
@@ -49,10 +90,12 @@ export function SiteHeader() {
     );
   };
 
+  // Con sesión: el menú de cuenta (foto/inicial + nombre + hamburguesa) concentra idioma, tema, perfil y salir.
+  const campana = usuario ? <Campanita /> : null;
   const sesion = usuario ? (
     <>
-      {!esMovil && <Text style={styles.usuario} numberOfLines={1}>{usuario.nombre}{rol === 'admin' ? ' · Admin' : ''}</Text>}
-      <Pressable accessibilityRole="button" onPress={salir} style={styles.salir}><Text style={styles.salirTexto}>{t('nav.salir')}</Text></Pressable>
+      {campana}
+      <MenuCuenta usuario={usuario} alSalir={salir} />
     </>
   ) : (
     <>
@@ -62,17 +105,21 @@ export function SiteHeader() {
   );
 
   return (
-    <View style={styles.barra}>
+    <View ref={barraRef as never} {...dataset({ navbar: '1' })} style={styles.barra}>
       <Container style={styles.fila}>
-        <Link href={rol === 'admin' ? '/agenda' : rol === 'cliente' ? '/catalogo' : '/'} asChild>
+        <Link href="/" asChild>
           <Pressable accessibilityRole="link" style={styles.marca}>
-            <Image source={imagenes.logo} style={styles.logo} accessibilityLabel="Logotipo Agua Marina" />
-            <Text style={styles.marcaTexto}>Agua Marina</Text>
+            {/* Misma marca que en el inicio de sesión: la sirena con el rótulo fino sobre la cola. */}
+            <View accessibilityRole="image" accessibilityLabel="Agua Marina · Clínica de belleza y spa" style={{ width: LOGO_W, height: LOGO_W / RELACION, transform: [{ translateX: desp }] }}>
+              <Image source={imagenes.sirena} resizeMode="contain" accessibilityLabel="" style={{ position: 'absolute', left: 0, top: 0, width: LOGO_W, height: LOGO_W / RELACION }} />
+              <Text aria-hidden style={styles.rotulo}>AGUA{'\n'}MARINA</Text>
+            </View>
           </Pressable>
         </Link>
 
-        {!esMovil ? <View style={styles.menu}>{enlaces.map((e) => enlace(e))}</View> : <View style={{ flex: 1 }} />}
-        <Preferencias soloTema={esMovil} />
+        {!esMovil ? <View ref={menuRef as never} style={styles.menu}>{enlaces.map((e) => enlace(e))}</View> : <View style={{ flex: 1 }} />}
+        {!usuario ? <Preferencias soloTema={esMovil} /> : null}
+        {esMovil ? campana : null}
         {!esMovil ? <View style={styles.sesion}>{sesion}</View> : (
           <Pressable accessibilityRole="button" accessibilityLabel={t('nav.menu')} {...({ 'aria-expanded': abierto } as object)} onPress={() => setAbierto((a) => !a)} style={styles.hamburguesa}>
             <View style={[styles.linea, abierto && { transform: [{ translateY: 6 }, { rotate: '45deg' }] }]} />
@@ -85,8 +132,14 @@ export function SiteHeader() {
       {esMovil && abierto ? (
         <View {...dataset({ anim: 'rise' })} style={styles.panel}>
           {enlaces.map((e) => enlace(e, true))}
-          <View style={{ marginTop: 8 }}><Preferencias /></View>
-          <View style={styles.panelSesion}>{sesion}</View>
+          {usuario ? (
+            <View style={styles.panelSesion}><View style={{ flex: 1 }}><OpcionesCuenta usuario={usuario} alNavegar={() => setAbierto(false)} alSalir={salir} /></View></View>
+          ) : (
+            <>
+              <View style={{ marginTop: 8 }}><Preferencias /></View>
+              <View style={styles.panelSesion}>{sesion}</View>
+            </>
+          )}
         </View>
       ) : null}
     </View>
@@ -95,23 +148,22 @@ export function SiteHeader() {
 
 const styles = StyleSheet.create({
   barra: { backgroundColor: colors.superficie, borderBottomWidth: 1, borderBottomColor: colors.borde, zIndex: 20 },
-  fila: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
   marca: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#fff' },
-  marcaTexto: { color: colors.texto, fontFamily: fonts.titulo, fontSize: 22, fontWeight: '600', letterSpacing: 0.5 },
+  // En el hueco libre bajo la cola de la sirena (el rótulo grande de la pantalla de acceso no cabe a este tamaño).
+  rotulo: { position: 'absolute', left: LOGO_W * 0.015, top: (LOGO_W / RELACION) * 0.42, color: colors.texto, fontFamily: fonts.cuerpo, fontWeight: '300', fontSize: 16, lineHeight: 16, letterSpacing: 2 } as never,
   menu: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 12 },
-  enlace: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999 },
+  enlace: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
   enlaceBloque: { paddingVertical: 12, borderRadius: 12 },
   enlaceActivo: { backgroundColor: colors.acentoFuerte },
-  enlaceTexto: { color: colors.textoSecundario, fontSize: 14, fontWeight: '500' },
+  enlaceTexto: { color: colors.textoSecundario, fontSize: 16, fontWeight: '500' },
   enlaceTextoActivo: { color: colors.textoSobreOscuro },
   sesion: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  usuario: { color: colors.textoSecundario, fontSize: 13, maxWidth: 160 },
-  salir: { paddingVertical: 8, paddingHorizontal: 12 },
-  salirTexto: { color: colors.texto, fontSize: 13, fontWeight: '600' },
-  cta: { backgroundColor: colors.primario, paddingVertical: 9, paddingHorizontal: 16, borderRadius: 999 },
-  ctaTexto: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  hamburguesa: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 19, borderWidth: 1, borderColor: colors.borde },
+  salir: { paddingVertical: 10, paddingHorizontal: 14 },
+  salirTexto: { color: colors.texto, fontSize: 15, fontWeight: '600' },
+  cta: { backgroundColor: colors.primario, paddingVertical: 11, paddingHorizontal: 20, borderRadius: 999 },
+  ctaTexto: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  hamburguesa: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 22, borderWidth: 1, borderColor: colors.borde },
   linea: { width: 18, height: 2, borderRadius: 1, backgroundColor: colors.texto, transitionProperty: 'transform, opacity', transitionDuration: '220ms' } as never,
   panel: { paddingHorizontal: 16, paddingBottom: 14, gap: 2, borderTopWidth: 1, borderTopColor: colors.borde },
   panelSesion: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.borde },

@@ -14,4 +14,5 @@ export const imagenes: Record<ImagenKey, ImageSourcePropType> = {
   promociones: require('../assets/images/promociones-especiales.jpg'),
   papa: require('../assets/images/promocion-papa.jpg'),
   logo: require('../assets/images/logo.jpg'),
+  sirena: require('../assets/images/sirena.png'),
 };

@@ -10,7 +10,6 @@
     "serve": "npx serve -s dist",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test:api": "npx --yes tsx scripts/smoke-test.ts",
     "gen:html": "npx --yes tsx scripts/gen-html.ts"
   },
   "dependencies": {

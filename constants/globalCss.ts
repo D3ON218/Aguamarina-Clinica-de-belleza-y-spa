@@ -31,6 +31,12 @@ a{text-decoration:none}
 
 /* --- Entrada del hero (una sola secuencia orquestada) --- */
 @keyframes am-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes am-float{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(28px,-22px) scale(1.08)}}
+[data-anim="float"]{animation:am-float 16s ease-in-out infinite;animation-delay:var(--d,0s)}
+@keyframes am-ripple{from{transform:scale(.6);opacity:.55}to{transform:scale(2.1);opacity:0}}
+[data-anim="ripple"]{animation:am-ripple .55s ease-out both}
+@keyframes am-pop{0%{transform:scale(1)}40%{transform:scale(.82)}100%{transform:scale(1)}}
+[data-anim="pop"]{animation:am-pop .32s cubic-bezier(.34,1.56,.64,1)}
 [data-anim="rise"]{animation:am-rise .9s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--d,0s)}
 
 /* --- Ola de agua: deriva lenta y continua --- */

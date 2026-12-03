@@ -24,10 +24,21 @@ export function validarCorreo(valor: string): string | undefined {
   if (!CORREO.test(v)) return 'Escribe un correo válido (ej. hola@ejemplo.com).';
 }
 
+/** Deja solo los dígitos ("351 225 2112" → "3512252112"). Es lo que se guarda. */
+export const soloDigitos = (valor: string) => valor.replace(/\D/g, '');
+
+/** Formato de lectura: 10 dígitos → "351 225 2112"; otras longitudes, en grupos de 3 (el último toma el resto). */
+export function formatearTelefono(valor: string): string {
+  const d = soloDigitos(valor).slice(0, 15);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)} ${d.slice(3)}`;
+  return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
+}
+
 export function validarTelefono(valor: string): string | undefined {
   const v = valor.trim();
   if (!v) return undefined; // opcional
-  if (!/^\d{1,15}$/.test(v)) return 'El teléfono solo admite dígitos (máximo 15).';
+  if (/[^\d\s().-]/.test(v) || !/^\d{7,15}$/.test(soloDigitos(v))) return 'El teléfono debe tener de 7 a 15 dígitos (ej. 351 225 2112).';
 }
 
 /** Política propuesta en el diseño: mínimo 8 caracteres con letras y números. */
@@ -48,13 +59,13 @@ export function validarTextoObligatorio(valor: string, etiqueta: string, max = 5
 export function validarPrecio(valor: string): string | undefined {
   if (valor.trim() === '') return 'El precio es obligatorio.';
   const n = Number(valor);
-  if (!Number.isFinite(n) || n < 0) return 'El precio debe ser un número mayor o igual a 0.';
+  if (!Number.isFinite(n) || n < 0) return 'Escribe un precio válido (0 o más).';
 }
 
 export function validarEntero(valor: string, etiqueta: string, min = 0): string | undefined {
   if (valor.trim() === '') return `${etiqueta} es obligatorio.`;
   const n = Number(valor);
-  if (!Number.isInteger(n) || n < min) return `${etiqueta} debe ser un entero mayor o igual a ${min}.`;
+  if (!Number.isInteger(n) || n < min) return `${etiqueta} debe ser un número entero mayor o igual a ${min}.`;
 }
 
 export function hayErrores(errores: Errores): boolean {

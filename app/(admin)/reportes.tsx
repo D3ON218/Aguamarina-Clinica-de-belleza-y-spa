@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { BarrasAgrupadas, BarrasApiladas, Dona, GraficaLinea, Ranking } from '@/components/Graficas';
 import { Chip } from '@/components/ui/Chip';
-import { Field } from '@/components/ui/Field';
+import { CampoFecha } from '@/components/ui/CampoFecha';
 import { Cargando, ErrorCarga } from '@/components/ui/Feedback';
 import { Card, PageHeader } from '@/components/ui/Layout';
 import { Reveal } from '@/components/ui/Reveal';
@@ -43,6 +43,12 @@ const COMPARACIONES: { id: Comparacion; texto: string }[] = [
   { id: 'ninguna', texto: 'Sin comparar' },
 ];
 
+type Seccion = 'todo' | 'ingresos' | 'citas' | 'productos' | 'cancelaciones';
+const SECCIONES: { id: Seccion; texto: string }[] = [
+  { id: 'todo', texto: 'Todo' }, { id: 'ingresos', texto: 'Ingresos' }, { id: 'citas', texto: 'Citas y clientes' },
+  { id: 'productos', texto: 'Productos' }, { id: 'cancelaciones', texto: 'Cancelaciones' },
+];
+
 export default function Reportes() {
   const db = useDb();
   const { esMovil, esEscritorio } = useLayout();
@@ -50,6 +56,8 @@ export default function Reportes() {
   const [desde, setDesde] = useState(claveDia(sumarDias(hoy, -30)));
   const [hasta, setHasta] = useState(claveDia(sumarDias(hoy, -1)));
   const [comparar, setComparar] = useState<Comparacion>('anterior');
+  const [seccion, setSeccion] = useState<Seccion>('todo');
+  const ver = (...ids: Seccion[]) => seccion === 'todo' || ids.includes(seccion);
   const validos = FORMATO.test(desde) && FORMATO.test(hasta) && desde <= hasta;
 
   const { datos, cargando, error, recargar } = useAsync(
@@ -73,10 +81,11 @@ export default function Reportes() {
 
       <Card style={{ gap: 14, marginBottom: 20 }}>
         <View style={styles.chips}>{ATAJOS.map((a) => <Chip key={a.id} texto={a.texto} activo={atajo === a.id} onPress={() => elegir(a.id)} />)}</View>
+        <View style={styles.chips}>{SECCIONES.map((x) => <Chip key={x.id} texto={x.texto} activo={seccion === x.id} onPress={() => setSeccion(x.id)} />)}</View>
         <View style={styles.chips}>{COMPARACIONES.map((c) => <Chip key={c.id} texto={c.texto} activo={comparar === c.id} onPress={() => setComparar(c.id)} />)}</View>
         <View style={styles.rango}>
-          <View style={{ flex: 1, minWidth: 150 }}><Field etiqueta="Desde (AAAA-MM-DD)" value={desde} onChangeText={(v) => { setDesde(v); setAtajo(''); }} error={!FORMATO.test(desde) ? 'Formato AAAA-MM-DD' : desde > hasta ? 'No puede ser posterior al fin.' : undefined} /></View>
-          <View style={{ flex: 1, minWidth: 150 }}><Field etiqueta="Hasta (AAAA-MM-DD)" value={hasta} onChangeText={(v) => { setHasta(v); setAtajo(''); }} error={!FORMATO.test(hasta) ? 'Formato AAAA-MM-DD' : undefined} /></View>
+          <View style={{ flex: 1, minWidth: 150 }}><CampoFecha etiqueta="Desde (AAAA-MM-DD)" value={desde} onChange={(v) => { setDesde(v); setAtajo(''); }} error={!FORMATO.test(desde) ? 'Formato AAAA-MM-DD' : desde > hasta ? 'No puede ser posterior al fin.' : undefined} /></View>
+          <View style={{ flex: 1, minWidth: 150 }}><CampoFecha etiqueta="Hasta (AAAA-MM-DD)" value={hasta} onChange={(v) => { setHasta(v); setAtajo(''); }} error={!FORMATO.test(hasta) ? 'Formato AAAA-MM-DD' : undefined} /></View>
         </View>
         {datos?.rango.comparadoDesde ? <Text style={styles.nota}>Comparando con {datos.rango.comparadoDesde} → {datos.rango.comparadoHasta}</Text> : null}
       </Card>
@@ -87,26 +96,26 @@ export default function Reportes() {
       {datos && A ? (
         <View style={{ gap: 20 }}>
           <View style={styles.kpis}>
-            <Kpi ancho={cols} titulo="Ingresos" valor={dinero(A.ingresos)} a={A.ingresos} c={C?.ingresos} sub={`Servicios ${dinero(A.ingresosServicios)} · Productos ${dinero(A.ingresosProductos)}`} />
-            <Kpi ancho={cols} titulo="Citas" valor={String(A.citas)} a={A.citas} c={C?.citas} sub={`${A.finalizadas} finalizadas`} />
-            <Kpi ancho={cols} titulo="Ticket promedio" valor={dinero(A.ticketPromedio)} a={A.ticketPromedio} c={C?.ticketPromedio} sub="Por servicio o venta" />
-            <Kpi ancho={cols} titulo="Cancelaciones" valor={`${(A.tasaCancelacion * 100).toFixed(1)}%`} a={A.tasaCancelacion} c={C?.tasaCancelacion} sub={`${A.canceladas} canceladas · ${A.noShow} no se presentaron`} masEsMejor={false} />
-            <Kpi ancho={cols} titulo="Clientes atendidos" valor={String(A.clientesUnicos)} a={A.clientesUnicos} c={C?.clientesUnicos} sub="Clientes distintos con cita" />
-            <Kpi ancho={cols} titulo="Servicios vs productos" valor={`${Math.round((A.ingresosServicios / (A.ingresos || 1)) * 100)}%`} a={A.ingresosServicios} c={C?.ingresosServicios} sub="Del ingreso viene de servicios" />
+            {ver('ingresos') ? <Kpi ancho={cols} titulo="Ingresos" valor={dinero(A.ingresos)} a={A.ingresos} c={C?.ingresos} sub={`Servicios ${dinero(A.ingresosServicios)} · Productos ${dinero(A.ingresosProductos)}`} /> : null}
+            {ver('citas') ? <Kpi ancho={cols} titulo="Citas" valor={String(A.citas)} a={A.citas} c={C?.citas} sub={`${A.finalizadas} finalizadas`} /> : null}
+            {ver('ingresos') ? <Kpi ancho={cols} titulo="Ticket promedio" valor={dinero(A.ticketPromedio)} a={A.ticketPromedio} c={C?.ticketPromedio} sub="Por servicio o venta" /> : null}
+            {ver('cancelaciones') ? <Kpi ancho={cols} titulo="Cancelaciones" valor={`${(A.tasaCancelacion * 100).toFixed(1)}%`} a={A.tasaCancelacion} c={C?.tasaCancelacion} sub={`${A.canceladas} canceladas · ${A.noShow} no se presentaron`} masEsMejor={false} /> : null}
+            {ver('citas') ? <Kpi ancho={cols} titulo="Clientes atendidos" valor={String(A.clientesUnicos)} a={A.clientesUnicos} c={C?.clientesUnicos} sub="Clientes distintos con cita" /> : null}
+            {ver('ingresos', 'productos') ? <Kpi ancho={cols} titulo="Servicios vs productos" valor={`${Math.round((A.ingresosServicios / (A.ingresos || 1)) * 100)}%`} a={A.ingresosServicios} c={C?.ingresosServicios} sub="Del ingreso viene de servicios" /> : null}
           </View>
 
-          <Panel titulo={`Ingresos por ${datos.granularidad}`} nota="Pasa el cursor sobre la gráfica para ver el detalle."><GraficaLinea datos={datos.serie} etiquetaActual="Periodo seleccionado" etiquetaComparado={etiquetaComp} /></Panel>
-          <Panel titulo="Tendencia de los últimos 12 meses" nota="Terminando en el mes de la fecha final."><BarrasApiladas datos={datos.ultimos12} /></Panel>
+          {ver('ingresos') ? <Panel titulo={`Ingresos por ${datos.granularidad}`} nota="Pasa el cursor sobre la gráfica para ver el detalle."><GraficaLinea datos={datos.serie} etiquetaActual="Periodo seleccionado" etiquetaComparado={etiquetaComp} /></Panel> : null}
+          {ver('ingresos') ? <Panel titulo="Tendencia de los últimos 12 meses" nota="Terminando en el mes de la fecha final."><BarrasApiladas datos={datos.ultimos12} /></Panel> : null}
 
-          <View style={[styles.fila, { flexDirection: esEscritorio ? 'row' : 'column' }]}>
-            <Panel titulo="De dónde vienen los ingresos" flex><Dona datos={datos.porCategoria.map((c) => ({ etiqueta: c.categoria, valor: c.ingresos }))} /></Panel>
-            <Panel titulo="Citas por día de la semana" flex><BarrasAgrupadas datos={datos.citasPorDiaSemana} etiquetaComparado={etiquetaComp} /></Panel>
-          </View>
-          <View style={[styles.fila, { flexDirection: esEscritorio ? 'row' : 'column' }]}>
-            <Panel titulo="Servicios que más ingresan" flex><Ranking datos={datos.topServicios.map((s) => ({ etiqueta: s.nombre, valor: s.ingresos, detalle: `${s.cantidad} servicio(s)` }))} /></Panel>
-            <Panel titulo="Productos más vendidos" flex><Ranking color="loto" datos={datos.topProductos.map((s) => ({ etiqueta: s.nombre, valor: s.ingresos, detalle: `${s.cantidad} unidad(es)` }))} /></Panel>
-          </View>
-          <Panel titulo="Motivos de cancelación" nota="Ayudan a decidir recordatorios o políticas de anticipación."><Ranking color="aviso" formato={(n) => `${n}`} datos={datos.motivosCancelacion.map((m) => ({ etiqueta: m.motivo, valor: m.cantidad }))} /></Panel>
+          {ver('ingresos', 'citas') ? <View style={[styles.fila, { flexDirection: esEscritorio ? 'row' : 'column' }]}>
+            {ver('ingresos') ? <Panel titulo="De dónde vienen los ingresos" flex><Dona datos={datos.porCategoria.map((c) => ({ etiqueta: c.categoria, valor: c.ingresos }))} /></Panel> : null}
+            {ver('citas') ? <Panel titulo="Citas por día de la semana" flex><BarrasAgrupadas datos={datos.citasPorDiaSemana} etiquetaComparado={etiquetaComp} /></Panel> : null}
+          </View> : null}
+          {ver('ingresos', 'productos') ? <View style={[styles.fila, { flexDirection: esEscritorio ? 'row' : 'column' }]}>
+            {ver('ingresos') ? <Panel titulo="Servicios que más ingresan" flex><Ranking datos={datos.topServicios.map((s) => ({ etiqueta: s.nombre, valor: s.ingresos, detalle: `${s.cantidad} servicio(s)` }))} /></Panel> : null}
+            {ver('productos') ? <Panel titulo="Productos más vendidos" flex><Ranking color="loto" datos={datos.topProductos.map((s) => ({ etiqueta: s.nombre, valor: s.ingresos, detalle: `${s.cantidad} unidad(es)` }))} /></Panel> : null}
+          </View> : null}
+          {ver('cancelaciones') ? <Panel titulo="Motivos de cancelación" nota="Ayudan a decidir recordatorios o políticas de anticipación."><Ranking color="aviso" formato={(n) => `${n}`} datos={datos.motivosCancelacion.map((m) => ({ etiqueta: m.motivo, valor: m.cantidad }))} /></Panel> : null}
         </View>
       ) : null}
     </>
