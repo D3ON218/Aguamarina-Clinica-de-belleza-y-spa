@@ -61,3 +61,23 @@ cd server && npm test       # 14 pruebas contra la API real: cabeceras, CORS, CS
 6. **Cumplimiento LFPDPPP**: falta redactar el aviso de privacidad definitivo y el procedimiento de derechos ARCO.
 7. **Sin probar en real**: envío SMTP (Brevo) y Google en un dominio público. Sin `SMTP_HOST` en producción no sale ningún correo.
 8. **Pendientes recomendados**: 2FA para la administradora, copias de seguridad cifradas de MySQL, monitoreo de errores (Sentry), pruebas de penetración antes de producción.
+
+## Refuerzo contra abuso y caídas (API en `AguaMarinaServer`)
+
+| Amenaza | Defensa |
+|---|---|
+| Inundación de peticiones (DoS) | Límite global por IP; tope de **peticiones simultáneas** (`MAX_CONCURRENTES`, 200) con 503 + `Retry-After`; tiempo máximo por petición (30 s); `limit_req` y `limit_conn` en nginx |
+| Conexiones lentas (slowloris) | `headersTimeout` 15 s, `requestTimeout` 30 s, `keepAliveTimeout` 5 s; plazos de cliente en nginx |
+| Cuerpos enormes | 20 KB por defecto; las fotos (hasta 6 MB) **solo se leen si quien las manda ya es administradora/está en sesión** |
+| Base saturada | Pool de 10 conexiones con fila acotada, plazo para conectar y tope de tiempo por consulta (15 s) |
+| CPU agotada con logins | bcrypt con semáforo (3 a la vez, fila de 40; el resto 503) |
+| Fuerza bruta | 10 intentos por IP **y** 8 fallos por cuenta (pausa de 15 min, sin importar desde cuántas IPs); contraseñas comunes rechazadas |
+| Robo o reutilización de sesión | Cookie `HttpOnly` + `SameSite=Strict` + `Secure` y prefijo `__Host-` en producción; el **rol y el estado de la cuenta se leen de la base** (una baja o un cambio de rol aplican de inmediato); al cambiar la contraseña las sesiones anteriores dejan de valer |
+| Inyección SQL | Todas las consultas son parametrizadas; ids validados; `LIKE` con comodines escapados; sin `multipleStatements` |
+| Contaminación de prototipos / JSON hostil | Se rechazan `__proto__`, `constructor`, `prototype` y anidado excesivo; los valores no textuales (objetos, arreglos) nunca llegan a `String()` |
+| Archivos disfrazados | Las imágenes deben ser JPEG/PNG/WebP **reales** (se comprueba la firma); SVG no se acepta |
+| Secretos | Nunca en el código ni en git; `config.local.json` debe ser `chmod 600`; en producción el servidor **no arranca** con secretos de ejemplo, `CORS_ORIGINS` con `*` o HTTP, o `ADMIN_PASSWORD` débil |
+| Caídas por errores raros | Manejadores de `unhandledRejection`/`uncaughtException`, cierre ordenado con SIGTERM; las respuestas llevan `Cache-Control: no-store` |
+
+**Pendiente / fuera del alcance del código:** los contadores (límite por IP, bloqueo por cuenta, tope de concurrencia) viven en la memoria de **un** proceso: si corres varias instancias hay que moverlos a Redis. Un ataque volumétrico (DDoS) real se frena en el borde (Cloudflare, proveedor del VPS), no en Node. Haz respaldos de la base y guarda `DATA_KEY` aparte.
+
